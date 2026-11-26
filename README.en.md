@@ -1,8 +1,8 @@
 # SQLTiny — Lightweight Embedded Database · MySQL Protocol Compatible
 
-> **Current version `v2.2.3` (2026-11-25)** · The version number is maintained in `CMakeLists.txt` (`project(SQLTiny VERSION 2.2.3)`), `vcpkg.json` (`version-string`) and the startup banner in `src/main.cpp`. The wire protocol still reports `5.7.0-SQLTiny` for MySQL client compatibility — that string is unrelated to the product version.
+> **Current version `v2.2.4` (2026-11-26)** · The version number is maintained in `CMakeLists.txt` (`project(SQLTiny VERSION 2.2.4)`), `vcpkg.json` (`version-string`) and the startup banner in `src/main.cpp`. The wire protocol still reports `5.7.0-SQLTiny` for MySQL client compatibility — that string is unrelated to the product version.
 >
-> v2.2.3 delivers **two targeted rounds of employees benchmark optimizations**: the top 3 by `optimization_priority`, then ranks 3/4/6 by `rank_by_delta`. See "What's new in v2.2.3" below.
+> v2.2.4 delivers **per-database WAL files**: each database gets its own WAL, catalog-level events go to `_catalog.wal`, and the legacy single `sql.wal` remains readable. See "What's new in v2.2.4" below.
 
 **SQLTiny** is a lightweight relational database written from scratch in modern C++20, with its core design inspired by [HSQLDB](http://hsqldb.org/). It additionally exposes the **MySQL Wire Protocol**, so standard MySQL clients (`mysql` CLI, Navicat, DBeaver, Connector/J, PyMySQL, DBX/dbExpress) can connect directly.
 
@@ -37,6 +37,27 @@
 > 🔒 **Lock hierarchy**: Catalog.mu_ (DDL) → Table.mu_ shared_lock (concurrent SELECT readers) / unique_lock (exclusive DML) → RowLockMap (row-level conflict detection) → TransactionManager.writeLock_ (commit boundary) → WalManager.mu_ (WAL file I/O)
 >
 > 🧊 **MVCC**: SELECT takes no locks at all; `for_each_visible(querySCN, readerTxn)` filters by `createSCN/deleteSCN` and `pendingTxn`. Uncommitted rows are visible only to their owning transaction; `finalize_commit` publishes them at commit.
+
+---
+
+## 🆕 What's new in v2.2.4 (per-database WAL files, 2026-11-26)
+
+Previously all databases shared a single `sql.wal`. From v2.2.4 the WAL is split per database:
+
+```
+DIR/
+  sql.data                  # global snapshot (all databases, written on checkpoint)
+  wal/
+    _catalog.wal            # catalog events: CREATE/DROP/USE DATABASE
+    <db>.wal                # per-database DDL + row DML + auto-inc cursor
+```
+
+- `WalManager` moved from a single writer to `map<path, WalWriter>`, dispatching each record by type/database; transaction-buffer flush dispatches the same way. Database names are mapped through a safe-character whitelist to prevent path traversal.
+- Startup replays `_catalog.wal` first (creating databases), then each `<db>.wal`, so `CreateDatabase` precedes its tables.
+- Checkpoint writes EOF, truncates and reopens **all** WAL files, then writes the global `sql.data`; crash recovery replays every file.
+- **Backward compatible**: if `DIR/sql.wal` exists and no `DIR/wal/` directory, legacy single-file mode is used (verified with a 548MB / 7.8M-record employees WAL).
+
+**Verification**: new `tests/functional/test_wal_per_db.py` (per-db files, kill -9 recovery, checkpoint truncation + snapshot, two-db isolation); `test_wal_recovery.py` updated for the new layout; CTest **13/13**, SLT **1184 / PASS 1133 / GAP 51 / FAIL 0**.
 
 ---
 

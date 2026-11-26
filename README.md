@@ -2,9 +2,9 @@
 
 > 🌐 语言: [English](./README.en.md) · **简体中文**
 
-> **当前版本 `v2.2.3`(2026-11-25)** · 版本号统一维护在 `CMakeLists.txt`(`project(SQLTiny VERSION 2.2.3)`)、`vcpkg.json`(`version-string`)与 `src/main.cpp` 启动横幅。协议层对外仍伪装为 `5.7.0-SQLTiny` 以兼容 MySQL 客户端,与产品版本无关。
+> **当前版本 `v2.2.4`(2026-11-26)** · 版本号统一维护在 `CMakeLists.txt`(`project(SQLTiny VERSION 2.2.4)`)、`vcpkg.json`(`version-string`)与 `src/main.cpp` 启动横幅。协议层对外仍伪装为 `5.7.0-SQLTiny` 以兼容 MySQL 客户端,与产品版本无关。
 >
-> v2.2.3 交付 **employees benchmark 两轮定向优化**：TOP3（`optimization_priority` 前三项）与其后的 `rank_by_delta` 第 3/4/6 项，内容见下文「v2.2.3 更新内容」。
+> v2.2.4 交付 **WAL 按库分文件存储**：每个 database 独立 WAL 文件，库级事件写入 `_catalog.wal`，兼容旧单文件 `sql.wal`，详见下文「v2.2.4 更新内容」。
 
 **SQLTiny** 是用现代 C++20 从零重写的轻量级关系型数据库,核心设计灵感来自 [HSQLDB](http://hsqldb.org/),额外暴露 **MySQL Wire Protocol**——标准 MySQL 客户端(`mysql` CLI、Navicat、DBeaver、Connector/J、PyMySQL、DBX/dbExpress)直接连接。
 
@@ -37,6 +37,29 @@
 > 🔒 **锁分层**: Catalog.mu_(DDL) → Table.mu_ shared_lock(SELECT 多读者并行) / unique_lock(DML 独占) → RowLockMap(行级冲突检测) → TransactionManager.writeLock_(提交边界) → WalManager.mu_(WAL 文件读写)
 >
 > 🧊 **MVCC**: SELECT 完全不加锁,`for_each_visible(querySCN, readerTxn)` 按 `createSCN/deleteSCN` 与 `pendingTxn` 过滤;未提交行只对所属事务可见,commit 才 `finalize_commit` 对外发布
+
+---
+
+## 🆕 v2.2.4 更新内容（WAL 按库分文件存储，2026-11-26）
+
+此前所有库的 DDL/DML 共写单个 `sql.wal`；v2.2.4 起 WAL 按 database 分文件存储，降低单文件回放压力并让库级恢复边界更清晰。
+
+**新布局**（`--data-dir DIR`）：
+
+```
+DIR/
+  sql.data                  # 全局快照(覆盖所有库,checkpoint 时统一写)
+  wal/
+    _catalog.wal            # 库级事件: CREATE/DROP/USE DATABASE
+    <db>.wal                # 每个库独立: 该库的 CREATE/DROP TABLE + 行 DML + 自增游标
+```
+
+- `WalManager` 由单 `writer_` 改为 `map<path, WalWriter>`：按 record 类型/库名分发到对应 writer（`writer_for()`），事务缓冲 flush 同样按库分发；库名经白名单映射为安全文件名，避免路径穿越。
+- 启动时先回放 `_catalog.wal`（建库），再按文件名顺序回放各 `<db>.wal`（DDL/DML），保证 `CreateDatabase` 先于对应表的 `CreateTable`。
+- checkpoint 对**所有** WAL 文件写 EOF、截断、重开，并写全局 `sql.data`；崩溃恢复 replay 全部文件。
+- **向后兼容**：若 `DIR/sql.wal` 已存在且无 `DIR/wal/` 目录，自动进入 legacy 单文件模式，老数据可直接被新二进制打开（在 548MB / 783 万条 employees WAL 上验证通过）。
+
+**验证**：新增 `tests/functional/test_wal_per_db.py`（建库分文件、kill -9 恢复、checkpoint 截断+snapshot 恢复、两库隔离）；更新 `test_wal_recovery.py` 适配新布局；CTest **13/13**、SLT **1184 / PASS 1133 / GAP 51 / FAIL 0**、legacy 548MB WAL replay 783 万条记录全部恢复。
 
 ---
 

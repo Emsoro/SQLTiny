@@ -6,32 +6,135 @@
 #include <fmt/format.h>
 #include <cstdio>
 #include <atomic>
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
 
+namespace fs = std::filesystem;
 namespace sqltiny {
 
-std::string WalManager::snapshot_path() const {
-    // sql.wal → sql.data
-    auto dot = wal_path_.rfind('.');
-    if (dot == std::string::npos) return wal_path_ + ".data";
-    return wal_path_.substr(0, dot) + ".data";
+static bool file_exists(const std::string& p) {
+    std::error_code ec;
+    return fs::exists(p, ec) && fs::is_regular_file(p, ec);
 }
 
-bool WalManager::open(const std::string& wal_path, catalog::Catalog& catalog) {
-    wal_path_ = wal_path;
-    if (wal_path.empty()) {
+std::string WalManager::safe_db_component(const std::string& db) {
+    // 库名来自 SQL 标识符,做保守白名单映射,避免路径穿越/非法文件名。
+    std::string out;
+    out.reserve(db.size());
+    for (unsigned char c : db) {
+        if (std::isalnum(c) || c == '_' || c == '-' || c == '.') {
+            out.push_back(static_cast<char>(c));
+        } else {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "_%02x", c);
+            out += buf;
+        }
+    }
+    if (out.empty()) out = "_empty";
+    return out;
+}
+
+std::string WalManager::snapshot_path() const {
+    return data_dir_ + "/sql.data";
+}
+
+std::string WalManager::legacy_wal_path() const {
+    return data_dir_ + "/sql.wal";
+}
+
+std::string WalManager::catalog_wal_path() const {
+    return data_dir_ + "/wal/_catalog.wal";
+}
+
+std::string WalManager::db_wal_path(const std::string& db) const {
+    return data_dir_ + "/wal/" + safe_db_component(db) + ".wal";
+}
+
+std::vector<std::string> WalManager::wal_paths() const {
+    std::vector<std::string> out;
+    std::lock_guard<std::mutex> g(const_cast<std::mutex&>(mu_));
+    for (auto& [p, _] : writers_) out.push_back(p);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+bool WalManager::is_open() const {
+    std::lock_guard<std::mutex> g(const_cast<std::mutex&>(mu_));
+    for (auto& [_, w] : writers_)
+        if (w && w->is_open()) return true;
+    return false;
+}
+
+persist::WalWriter* WalManager::get_or_create_writer(const std::string& path) {
+    // 调用方持有 mu_
+    auto it = writers_.find(path);
+    if (it != writers_.end() && it->second && it->second->is_open())
+        return it->second.get();
+    auto w = std::make_unique<persist::WalWriter>(path);
+    if (!w->open()) {
+        fmt::print(stderr, "[WAL] failed to open/create file: {}\n", path);
+        return nullptr;
+    }
+    auto* raw = w.get();
+    writers_[path] = std::move(w);
+    return raw;
+}
+
+static bool is_catalog_record(persist::RecordType t) {
+    using persist::RecordType;
+    return t == RecordType::CreateDatabase || t == RecordType::DropDatabase ||
+           t == RecordType::UseDatabase;
+}
+
+static bool is_checkpoint_record(persist::RecordType t) {
+    using persist::RecordType;
+    return t == RecordType::CheckpointStart || t == RecordType::CheckpointEnd ||
+           t == RecordType::EndOfFile;
+}
+
+persist::WalWriter* WalManager::writer_for(const persist::WalRecord& rec) {
+    // 调用方持有 mu_
+    if (!per_db_mode_) return get_or_create_writer(legacy_wal_path());
+    if (is_catalog_record(rec.type) || is_checkpoint_record(rec.type))
+        return get_or_create_writer(catalog_wal_path());
+
+    // 行 DML / 表 DDL 的第一段 payload 都是 db_name
+    auto span = std::span<const uint8_t>(rec.payload);
+    auto db = persist::codec::decode_string(span);
+    if (db && !db->empty()) return get_or_create_writer(db_wal_path(*db));
+    return get_or_create_writer(catalog_wal_path());
+}
+
+bool WalManager::open(const std::string& data_dir, catalog::Catalog& catalog) {
+    data_dir_ = data_dir;
+    if (data_dir.empty()) {
         fmt::print(stderr, "[WAL] disabled (no data-dir specified)\n");
         return true;
     }
 
-    writer_ = std::make_unique<persist::WalWriter>(wal_path);
-    if (!writer_->open()) {
-        fmt::print(stderr, "[WAL] failed to open/create file: {}\n", wal_path);
-        writer_.reset();
-        wal_path_.clear();
-        return false;
+    std::error_code ec;
+    fs::create_directories(data_dir_, ec);
+
+    // 兼容旧格式:已有 sql.wal 且没有 wal/ 目录 -> 单文件模式
+    const bool legacy_present = file_exists(legacy_wal_path());
+    const bool dir_present = fs::is_directory(data_dir_ + "/wal", ec) && !ec;
+    per_db_mode_ = !(legacy_present && !dir_present);
+
+    if (per_db_mode_) {
+        if (!get_or_create_writer(catalog_wal_path())) {
+            data_dir_.clear();
+            return false;
+        }
+        fmt::print(stderr, "[WAL] per-database files under {}/wal\n", data_dir_);
+    } else {
+        if (!get_or_create_writer(legacy_wal_path())) {
+            data_dir_.clear();
+            return false;
+        }
+        fmt::print(stderr, "[WAL] legacy single-file mode: {}\n", legacy_wal_path());
     }
 
-    // bootstrap: snapshot + WAL 增量
     bootstrap(catalog);
     return true;
 }
@@ -56,81 +159,97 @@ void WalManager::bootstrap(catalog::Catalog& catalog) {
         checkpoint_wal_offset_ = 0;
     }
 
-    // 现在 replay 从 checkpoint_wal_offset_ 之后的 WAL 增量
-    // 简化实现:WalReader 从头读,但跳过 checkpoint_wal_offset_ 之前的字节
-    // (M5 第一版简单做:从头 replay — 如果有 snapshot 就先清,如果没有就直接 replay)
-    if (rows_rebuilt >= 0) {
-        // 有 snapshot 重建过了 — 追加 replay WAL
-        // 但现在 replay() 是从头读,我们需要让它 seek 到 checkpoint_wal_offset_ 之后
-        // 临时方案:直接从头 replay,用幂等的 CreateTable/DropTable
-        // (replay 里 if_not_exists / if_exists 已经幂等,重复应用 DDL 不破坏)
-        bool truncated = false;
-        size_t applied = replay(catalog, truncated);
-        fmt::print(stderr, "[WAL] post-snapshot replay: {} records applied {}\n",
-                   applied, truncated ? "(truncated)" : "(clean)");
-    } else {
-        bool truncated = false;
-        size_t applied = replay(catalog, truncated);
-        fmt::print(stderr, "[WAL] replay from scratch: {} records applied {}\n",
-                   applied, truncated ? "(truncated)" : "(clean)");
+    // 先回放 catalog 文件(建库),再回放各库文件(DDL/DML),
+    // 保证 CreateDatabase 先于对应库的 CreateTable。
+    std::vector<std::string> paths;
+    {
+        std::lock_guard<std::mutex> g(mu_);
+        for (auto& [p, _] : writers_) paths.push_back(p);
+        if (per_db_mode_) {
+            // 补齐磁盘上存在但尚未打开 writer 的库 WAL 文件
+            std::error_code ecdir;
+            if (fs::is_directory(data_dir_ + "/wal", ecdir) && !ecdir) {
+                for (const auto& entry : fs::directory_iterator(data_dir_ + "/wal", ecdir)) {
+                    if (ecdir) break;
+                    auto p = entry.path().string();
+                    if (entry.is_regular_file(ecdir) && p.size() >= 4 &&
+                        p.substr(p.size() - 4) == ".wal" && p.find("_catalog.wal") == std::string::npos)
+                        paths.push_back(p);
+                }
+            }
+        }
     }
+    std::sort(paths.begin(), paths.end());
+    // catalog 文件优先
+    std::string catalog_path = per_db_mode_ ? catalog_wal_path() : legacy_wal_path();
+    std::vector<std::string> ordered;
+    ordered.push_back(catalog_path);
+    for (auto& p : paths) if (p != catalog_path) ordered.push_back(p);
+
+    size_t total = 0;
+    bool any_truncated = false;
+    for (auto& p : ordered) {
+        bool truncated = false;
+        size_t applied = replay_file(p, catalog, truncated);
+        total += applied;
+        any_truncated = any_truncated || truncated;
+    }
+    fmt::print(stderr, "[WAL] replay done: {} files, {} records applied {}\n",
+               ordered.size(), total, any_truncated ? "(truncated)" : "(clean)");
 }
 
 bool WalManager::do_checkpoint(catalog::Catalog& catalog) {
     if (!enabled()) return true;
     std::lock_guard<std::mutex> g(mu_);
 
-    // 1. 记录当前 WAL 偏移
-    FILE* fh = std::fopen(wal_path_.c_str(), "rb+");
-    if (!fh) return false;
-    std::fseek(fh, 0, SEEK_END);
-    uint64_t wal_offset = static_cast<uint64_t>(std::ftell(fh));
-    std::fclose(fh);
-
-    // 2. 写 snapshot (先记下截断前偏移,用于 checkpoint 中途崩溃时回放)
+    // 1. 写全局 snapshot(所有库),截断后 WAL 从 0 开始
     persist::WalSnapshot snap(snapshot_path());
-    if (!snap.write(catalog, wal_offset)) return false;
+    if (!snap.write(catalog, 0)) return false;
 
-    // 3. 写 CheckpointStart + EndOfFile
-    persist::WalRecord cps{ persist::RecordType::CheckpointStart, 0, persist::codec::encode_u64(wal_offset) };
-    writer_->append(cps);
-    persist::WalRecord eof{ persist::RecordType::EndOfFile, 0, {} };
-    writer_->append(eof);
-    writer_->close(); writer_.reset();
+    // 2. 每个 WAL 文件写 EOF 标记并关闭
+    std::vector<std::string> paths;
+    for (auto& [p, w] : writers_) {
+        paths.push_back(p);
+        if (w && w->is_open()) {
+            persist::WalRecord eof{ persist::RecordType::EndOfFile, 0, {} };
+            w->append(eof);
+            w->close();
+        }
+    }
 
-    // 4. 截断 WAL (重开从头写)
-    fh = std::fopen(wal_path_.c_str(), "w+b");
-    if (!fh) return false;
-    std::fclose(fh);
+    // 3. 截断所有 WAL 文件并重新打开 writer
+    for (auto& p : paths) {
+        FILE* fh = std::fopen(p.c_str(), "w+b");
+        if (fh) std::fclose(fh);
+        auto w = std::make_unique<persist::WalWriter>(p);
+        if (!w->open()) return false;
+        writers_[p] = std::move(w);
+    }
 
-    // 5. 重开 writer
-    writer_ = std::make_unique<persist::WalWriter>(wal_path_);
-    if (!writer_->open()) return false;
-
-    // 6. WAL 已截断,新记录的起点是 header 之后 —— snapshot 里的 wal_offset
-    //    必须同步归零,否则下次启动会跳过截断后追加的记录。
-    //    (若在第 3/4 步之间崩溃,第 2 步写下的 offset=N 快照仍包含完整数据)
+    // 4. snapshot 里的 offset 归零(截断后的 WAL 起点)
     if (!snap.write(catalog, 0)) return false;
 
     checkpoint_wal_offset_ = 0;
     checkpoint_pending_.store(false);
-    fmt::print(stderr, "[WAL] checkpoint done: WAL truncated, snapshot at {}\n", snapshot_path());
+    fmt::print(stderr, "[WAL] checkpoint done: {} WAL files truncated, snapshot at {}\n",
+               paths.size(), snapshot_path());
     return true;
 }
 
 void WalManager::close() {
-    if (!writer_ || !writer_->is_open()) return;
+    std::lock_guard<std::mutex> g(mu_);
+    if (writers_.empty()) return;
     persist::WalRecord eof{ persist::RecordType::EndOfFile, 0, {} };
-    append(eof);
-    writer_->close();
-    fmt::print(stderr, "[WAL] closed cleanly\n");
+    for (auto& [_, w] : writers_) {
+        if (w && w->is_open()) {
+            w->append(eof);
+            w->close();
+        }
+    }
+    fmt::print(stderr, "[WAL] closed cleanly ({} files)\n", writers_.size());
 }
 
 // ============ Append helpers ============
-// 每条都要构造 record + payload, 然后走 append()
-
-// 每个连接一个线程,一个 Session —— 用 thread_local 指针即可把"当前事务的 WAL 缓冲"
-// 从 Session 传到任意深度的 Executor 调用,不需要给所有 append helper 增加参数。
 static thread_local std::vector<persist::WalRecord>* t_txn_buffer = nullptr;
 
 static bool is_row_dml(persist::RecordType t) {
@@ -147,13 +266,17 @@ std::vector<persist::WalRecord>* WalManager::thread_txn_buffer() {
     return t_txn_buffer;
 }
 
+bool WalManager::append_direct(const persist::WalRecord& rec) {
+    // 调用方持有 mu_
+    auto* w = writer_for(rec);
+    return w && w->append(rec);
+}
+
 bool WalManager::flush_txn_buffer(std::vector<persist::WalRecord>& buf) {
     std::lock_guard<std::mutex> g(mu_);
     bool ok = true;
-    if (writer_ && writer_->is_open()) {
-        for (auto& rec : buf) {
-            if (!writer_->append(rec)) ok = false;
-        }
+    for (auto& rec : buf) {
+        if (!append_direct(rec)) ok = false;
     }
     buf.clear();
     return ok;
@@ -166,8 +289,7 @@ bool WalManager::append(const persist::WalRecord& rec) {
         return true;
     }
     std::lock_guard<std::mutex> g(mu_);
-    if (!writer_ || !writer_->is_open()) return false;
-    return writer_->append(rec);
+    return append_direct(rec);
 }
 
 static persist::WalRecord _mk(persist::RecordType t, std::vector<uint8_t> payload) {
@@ -251,25 +373,15 @@ bool WalManager::append_auto_inc_update(const std::string& db, const std::string
 }
 
 // ============ Replay ============
-size_t WalManager::replay(catalog::Catalog& catalog, bool& out_truncated) {
+size_t WalManager::replay_file(const std::string& path, catalog::Catalog& catalog, bool& out_truncated) {
     out_truncated = false;
-    std::string path = wal_path_;
     persist::WalReader rd(path);
     if (!rd.open()) {
-        // 没有现成 WAL 或格式坏 —— 视为全新启动
+        // 没有现成 WAL 或格式坏 —— 视为空文件
         return 0;
     }
 
-    // 有 snapshot 时只回放 checkpoint 之后的增量,避免重复应用旧 DML。
-    // (offset 越界时 seek_to 会退回到 header 之后)
     rd.seek_to(checkpoint_wal_offset_);
-
-    // 打开后 catalog 已经有一个 default DB (Catalog 构造时初始化了 default)
-    // 但我们先把它清掉 —— replay 从 CreateDatabase 重建
-    // 实际上 default 是 Catalog 构造函数硬编码创建的,我们保留它,但 replay 里如果有 DROP default 则会 drop
-    // 更简单:replay 从头到尾应用,DROP default 会失败(if_exists)或被忽略。这里让 catalog 保留初始 default,
-    // 所有 replay 的 CreateDatabase/DropDatabase/CreateTable/DropTable 正常走。
-
     size_t applied = 0;
 
     while (true) {
@@ -326,13 +438,11 @@ size_t WalManager::replay(catalog::Catalog& catalog, bool& out_truncated) {
                 auto tn = persist::codec::decode_string(buf);
                 if (!dn || !tn) break;
                 uint64_t rid_u64 = persist::codec::decode_u64(buf);
-                int64_t rid = static_cast<int64_t>(rid_u64);
+                (void)rid_u64;
                 auto row = persist::codec::decode_row(buf);
                 if (!row) break;
                 auto* tbl = catalog.get_table(*dn + "." + *tn);
-                if (tbl) {
-                    tbl->insert(*row);
-                }
+                if (tbl) tbl->insert(*row);
                 break;
             }
             case persist::RecordType::DeleteRow: {
@@ -341,9 +451,7 @@ size_t WalManager::replay(catalog::Catalog& catalog, bool& out_truncated) {
                 auto pk = persist::codec::decode_row(buf);
                 if (dn && tn && pk) {
                     auto* tbl = catalog.get_table(*dn + "." + *tn);
-                    if (tbl) {
-                        tbl->delete_by_pk(*pk);
-                    }
+                    if (tbl) tbl->delete_by_pk(*pk);
                 }
                 break;
             }
@@ -367,17 +475,11 @@ size_t WalManager::replay(catalog::Catalog& catalog, bool& out_truncated) {
                 if (!dn || !tn) break;
                 uint64_t cur = persist::codec::decode_u64(buf);
                 auto* tbl = catalog.get_table(*dn + "." + *tn);
-                if (tbl) {
-                    tbl->set_auto_inc_cursor(static_cast<int64_t>(cur));
-                }
+                if (tbl) tbl->set_auto_inc_cursor(static_cast<int64_t>(cur));
                 break;
             }
-            case persist::RecordType::EndOfFile: {
-                // 干净关闭标记 —— 只是标记,不是终止符。
-                // checkpoint 截断 WAL 后,后续写入会追加在它后面,必须继续回放。
-                applied++;
+            case persist::RecordType::EndOfFile:
                 break;
-            }
             default:
                 break;  // 未知 record type 跳过
         }

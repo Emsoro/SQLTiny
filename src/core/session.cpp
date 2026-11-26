@@ -30,8 +30,8 @@ bool Database::open(const std::string& data_dir) {
     std::string sys_cmd = "mkdir -p \"" + data_dir + "\"";
     (void)std::system(sys_cmd.c_str());
 #endif
-    wal_path_ = data_dir + "/sql.wal";
-    return wal_.open(wal_path_, catalog_);
+    wal_path_ = data_dir;
+    return wal_.open(data_dir, catalog_);
 }
 
 void Database::shutdown() {

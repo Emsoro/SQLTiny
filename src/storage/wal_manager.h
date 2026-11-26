@@ -4,7 +4,8 @@
 #include <memory>
 #include <string>
 #include <mutex>
-#include <functional>
+#include <map>
+#include <vector>
 
 namespace sqltiny {
 
@@ -14,6 +15,12 @@ namespace storage { class Table; }
 
 /// 持久化层: WAL Writer + Replay
 /// 单例挂在 Database 上。线程安全:内部互斥锁。
+///
+/// v2.2.4 起 WAL 按库分文件存储:
+///   <data-dir>/wal/_catalog.wal   库级事件(CREATE/DROP/USE DATABASE)
+///   <data-dir>/wal/<db>.wal       该库的 DDL + 行 DML
+///   <data-dir>/sql.data           全局快照(覆盖所有库,保持不变)
+/// 兼容旧格式:若 <data-dir>/sql.wal 存在且没有 wal/ 目录,退回单文件模式。
 class WalManager {
 public:
     WalManager() = default;
@@ -23,15 +30,22 @@ public:
     WalManager& operator=(const WalManager&) = delete;
 
     /// 打开/创建 WAL 文件并 replay 到 catalog。
-    /// wal_path: WAL 文件完整路径 (例如 "sqltiny_data/sql.wal")。
-    /// 若 wal_path 为空字符串,则持久化层禁用 (内存模式,M1-M4 兼容)。
+    /// data_dir: 数据目录。空字符串表示持久化层禁用(内存模式)。
     /// 返回 true = 成功(或禁用模式直接返回 true)
-    bool open(const std::string& wal_path, catalog::Catalog& catalog);
+    bool open(const std::string& data_dir, catalog::Catalog& catalog);
 
-    /// 优雅关闭:写 EndOfFile record,fsync,close
+    /// 优雅关闭:每个 WAL 文件写 EndOfFile record,fflush,close
     void close();
-    bool is_open() const { return writer_ && writer_->is_open(); }
-    bool enabled() const { return !wal_path_.empty(); }
+    bool is_open() const;
+    bool enabled() const { return !data_dir_.empty(); }
+
+    /// 当前是否按库分文件(测试/诊断用);false = 兼容旧单文件模式
+    bool per_db_mode() const { return per_db_mode_; }
+    /// 已打开/已知的所有 WAL 文件路径
+    std::vector<std::string> wal_paths() const;
+    std::string catalog_wal_path() const;
+    std::string db_wal_path(const std::string& db) const;
+    std::string legacy_wal_path() const;
 
     // ============ SCN 分配 (M5.6 MVCC) ============
     uint64_t next_scn() { return scn_counter_.fetch_add(1) + 1; }
@@ -64,35 +78,46 @@ public:
     bool append(const persist::WalRecord& rec);
 
     // ============ 事务级 WAL 缓冲 (M6) ============
-    // 参考 HSQLDB:未提交事务的 DML 不能落到日志里,否则崩溃/replay 会复活回滚掉的行。
-    // Session 在 begin 时挂上缓冲区,commit 时整体 flush,rollback 时整体丢弃。
     static void set_thread_txn_buffer(std::vector<persist::WalRecord>* buf);
     static std::vector<persist::WalRecord>* thread_txn_buffer();
-    /// 把指定事务缓冲整体落盘(调用方持有的 buffer,不依赖 thread_local)
+    /// 把指定事务缓冲整体落盘(按每条 record 的库名分发到对应 WAL 文件)
     bool flush_txn_buffer(std::vector<persist::WalRecord>& buf);
 
     // ============ Checkpoint (M5.5) ============
-    /// 同步 checkpoint:写 snapshot .data + truncate WAL
+    /// 同步 checkpoint:写全局 snapshot + 所有 WAL 文件截断
     bool do_checkpoint(catalog::Catalog& catalog);
     void request_checkpoint() { checkpoint_pending_.store(true); }
     bool checkpoint_pending() const { return checkpoint_pending_.load(); }
 
 private:
-    std::string wal_path_;
-    std::unique_ptr<persist::WalWriter> writer_;
-    std::mutex mu_;       // 所有 append 共享一把锁
+    std::string data_dir_;
+    bool per_db_mode_ = true;
+
+    /// key = WAL 文件完整路径;value = 对应 writer
+    std::map<std::string, std::unique_ptr<persist::WalWriter>> writers_;
+    std::mutex mu_;       // 保护 writers_ 及所有 append
     std::atomic<bool> checkpoint_pending_{false};
     std::atomic<uint64_t> scn_counter_{0};
 
-    /// WAL 对应的 snapshot 路径:同目录下 sql.data
     std::string snapshot_path() const;
+
     /// 上一次 checkpoint 时 WAL 的偏移 —— replay 从这里之后开始
     uint64_t checkpoint_wal_offset_ = 0;
 
-    /// 启动时:先读 snapshot,再 replay 后续 WAL
+    /// 启动时:先读 snapshot,再 replay 所有 WAL 文件
     void bootstrap(catalog::Catalog& catalog);
-    /// Replay WAL 到 catalog (从 checkpoint_wal_offset_ 之后开始)
-    size_t replay(catalog::Catalog& catalog, bool& out_truncated);
+    /// 回放单个 WAL 文件到 catalog
+    size_t replay_file(const std::string& path, catalog::Catalog& catalog, bool& out_truncated);
+
+    /// 调用方持有 mu_:按 record 类型/库名取(必要时创建)目标 writer
+    persist::WalWriter* writer_for(const persist::WalRecord& rec);
+    /// 调用方持有 mu_:获取或创建指定路径的 writer
+    persist::WalWriter* get_or_create_writer(const std::string& path);
+    /// 调用方持有 mu_:不经过事务缓冲,直接分发一条记录
+    bool append_direct(const persist::WalRecord& rec);
+
+    /// 将库名映射为安全的文件名片段
+    static std::string safe_db_component(const std::string& db);
 };
 
 } // namespace sqltiny

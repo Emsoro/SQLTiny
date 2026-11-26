@@ -7,7 +7,7 @@
 
 ---
 
-## 0. 当前状态(2026-11-25,v2.2.3)
+## 0. 当前状态(2026-11-26,v2.2.4)
 
 > 下文 M1–M5 为原始规划、M6 各节含设计稿伪代码,均保留供追溯。**落地状态以本节与各节 ✅ 标记为准;实际目录与运行方式见 `README.md`,架构图见 `architecture.svg`。**
 
@@ -39,6 +39,7 @@
 | **ASan 构建 + 模糊测试支撑(v2.2.1)** | ✅ | 可选 `windows-asan` preset(`/fsanitize=address`,无需 Clang/LLVM)、ASan 运行时 DLL 自动部署、fmt STL 注解冲突规避;ASan 下 SLT 1184/PASS 1133/GAP 51/FAIL 0、协议 42/42、持久化 15/15;同级 `SQLTinySLT` 接入 Hypothesis 状态化 fuzz(100+ examples,0 崩溃/协议失步/oracle 失败) |
 | **benchmark TOP5 查询优化(v2.2.2,2026-11-24)** | ✅ | Release 同条件对比 v2.2.1:CASE 流式分组 7.02s→2.59s、EXISTS 首行即停 4.11s→4.12s(持平)、融合 JOIN 裸列直取 4.26s→3.63s、DISTINCT 提前去重 2.00s→0.81s、PK 上界范围扫描 1.62s→0.02s;复杂类总耗时 18.90s→10.92s(-42%);compare_employees **39/39 MATCH**、SLT **1184 / PASS 1132 / GAP 52 / FAIL 0** |
 | **benchmark 两轮定向优化(v2.2.3,2026-11-25)** | ✅ | 第一轮 priority 前三项:EXISTS 半连接物化 2.086s→0.702s、小维度表过滤键反传 1.079s→0.435s、日期函数流式分组 0.824s→0.442s;第二轮 delta 第 3/4/6 项:EXISTS 整数键 1.05–1.13x、DISTINCT 投影期去重 1.05–1.08x、COUNT(DISTINCT) 裸列偏移 1.36–2.28x;39 条总差距 10.55s→5.56s(-47%);compare_employees **39/39 MATCH**、CTest **13/13**、SLT **1184 / PASS 1133 / GAP 51 / FAIL 0** |
+| **WAL 按库分文件(v2.2.4,2026-11-26)** | ✅ | `WalManager` 单 writer → `map<path, WalWriter>`:库级事件写 `wal/_catalog.wal`,每库 DDL/DML 写 `wal/<db>.wal`;启动先回放 catalog 再回放各库;checkpoint 截断所有 WAL + 全局 `sql.data`;兼容旧单文件 `sql.wal`(548MB / 783 万记录 replay 通过);新增 `test_wal_per_db.py` 覆盖分文件/kill-9 恢复/checkpoint/两库隔离;CTest **13/13**、SLT **1184 / PASS 1133 / GAP 51 / FAIL 0** |
 | M6 P4 | ⬜ | 复制与更大测试覆盖;认证(caching_sha2_password / SSL)仍未做 |
 
 ### 本轮交付(v1.1.0 客户端兼容性)
@@ -393,13 +394,13 @@ employees 标准数据集(392 万行)实测:3 表 JOIN 求均薪 77s vs MySQL 6.
 | `test_sqlalchemy.py` | 33 PASS / 0 FAIL / 0 GAP(原 #5–#8 与 DESCRIBE/SHOW FULL TABLES 反射限制均已修复) |
 | **实测客户端** | DBX/dbExpress(Delphi)连接 + 打开表 + 浏览索引/列正常;类 Navicat 图形工具浏览表/索引/列正常;PyMySQL / mysql CLI 正常 |
 
-### 版本标识(v2.2.3)
+### 版本标识(v2.2.4)
 
 | 位置 | 内容 |
 |---|---|
-| `CMakeLists.txt` | `project(SQLTiny VERSION 2.2.3 LANGUAGES CXX)` |
-| `vcpkg.json` | `"version-string": "2.2.3"` |
-| `src/main.cpp` | 启动横幅 `SQLTiny v2.2.3 — MySQL wire protocol server` |
+| `CMakeLists.txt` | `project(SQLTiny VERSION 2.2.4 LANGUAGES CXX)` |
+| `vcpkg.json` | `"version-string": "2.2.4"` |
+| `src/main.cpp` | 启动横幅 `SQLTiny v2.2.4 — MySQL wire protocol server` |
 | `src/version.rc.in` | exe Windows 版本资源(经 configure_file 注入 CMake 版本),右键属性页显示产品名 / 版本 / 版权 |
 | `README.md` / `CODEPLAN.md` | 本版本变更清单与验证基线 |
 | 协议层 `@@version` / `VERSION()` | 仍为 `5.7.0-SQLTiny` —— MySQL 客户端兼容用伪装版本,**不是**产品版本,不随产品版本改动 |
