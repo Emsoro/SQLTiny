@@ -407,4 +407,77 @@ executor::ResultSet Session::execute(const std::string& sql) {
     }
 }
 
+// ============================================================
+// PostgreSQL GUC 参数(默认值 + 会话覆盖)
+// ============================================================
+namespace {
+
+std::string pg_lower_name(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string pg_isolation_name(const Session& s) {
+    switch (s.isolationLevel) {
+        case ast::IsolationLevel::ReadUncommitted: return "read uncommitted";
+        case ast::IsolationLevel::ReadCommitted:   return "read committed";
+        case ast::IsolationLevel::RepeatableRead:  return "repeatable read";
+        case ast::IsolationLevel::Serializable:    return "serializable";
+    }
+    return "read committed";
+}
+
+} // anonymous namespace
+
+std::string pg_setting_get(const Session& s, const std::string& name, bool* found) {
+    if (found) *found = false;
+    std::string key = pg_lower_name(name);
+    auto it = s.pg_settings.find(key);
+    if (it != s.pg_settings.end()) {
+        if (found) *found = true;
+        return it->second;
+    }
+
+    auto hit = [&](const char* v) {
+        if (found) *found = true;
+        return std::string(v);
+    };
+
+    if (key == "server_version")             return hit("14.0");
+    if (key == "server_version_num")         return hit("140000");
+    if (key == "server_encoding")            return hit("UTF8");
+    if (key == "client_encoding")            return hit("UTF8");
+    if (key == "standard_conforming_strings") return hit("off");
+    if (key == "datestyle")                  return hit("ISO, MDY");
+    if (key == "timezone")                   return hit("UTC");
+    if (key == "intervalstyle")              return hit("postgres");
+    if (key == "integer_datetimes")          return hit("on");
+    if (key == "is_superuser")               return hit("on");
+    if (key == "session_authorization")      return hit(s.user.c_str());
+    if (key == "application_name")           return hit("");
+    if (key == "search_path")                return hit("\"$user\", public");
+    if (key == "transaction_isolation")      return hit(pg_isolation_name(s).c_str());
+    if (key == "default_transaction_isolation") return hit(pg_isolation_name(s).c_str());
+    if (key == "transaction_read_only")      return hit("off");
+    if (key == "default_transaction_read_only") return hit("off");
+    if (key == "max_identifier_length")      return hit("63");
+    if (key == "in_hot_standby")             return hit("off");
+    if (key == "server_port")                return hit("5432");
+    if (key == "statement_timeout")          return hit("0");
+    if (key == "lock_timeout")               return hit("0");
+    if (key == "idle_in_transaction_session_timeout") return hit("0");
+    if (key == "bytea_output")               return hit("hex");
+    if (key == "extra_float_digits")         return hit("1");
+    if (key == "client_min_messages")        return hit("notice");
+    if (key == "backslash_quote")            return hit("safe_encoding");
+    if (key == "escape_string_warning")      return hit("on");
+    if (key == "lc_collate" || key == "lc_ctype") return hit("C");
+    if (key == "server_version_full")        return hit("PostgreSQL 14.0 (SQLTiny 2.3.0)");
+    return "";
+}
+
+void pg_setting_set(Session& s, const std::string& name, const std::string& value) {
+    s.pg_settings[pg_lower_name(name)] = value;
+}
+
 } // namespace sqltiny::core

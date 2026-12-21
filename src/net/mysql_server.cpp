@@ -46,13 +46,13 @@ std::vector<uint8_t> read_mysql_packet(int socket_fd, uint8_t& seq_out);
 bool send_mysql_response(int fd, const executor::ResultSet& rs, uint8_t& seq,
                          bool deprecate_eof, uint16_t status_flags);
 
-namespace {
-
 // ============================================================
-// 优雅关闭 (SIGINT/SIGTERM + SHUTDOWN 语句)
+// 优雅关闭 (SIGINT/SIGTERM + SHUTDOWN 语句) —— 与 PostgreSQL 协议服务共享
 // ============================================================
 std::atomic<bool> g_shutdown_requested{false};
 std::atomic<int>  g_active_connections{0};
+
+namespace {
 
 void set_shutdown_flag(int /*sig*/) {
     g_shutdown_requested.store(true, std::memory_order_relaxed);
@@ -73,13 +73,20 @@ BOOL WINAPI console_ctrl_handler(DWORD type) {
 }
 #endif
 
+} // anonymous namespace
+
 void install_shutdown_handlers() {
+    static std::once_flag once;
+    std::call_once(once, [] {
 #ifdef _WIN32
-    SetConsoleCtrlHandler(console_ctrl_handler, TRUE);
+        SetConsoleCtrlHandler(console_ctrl_handler, TRUE);
 #endif
-    std::signal(SIGINT, set_shutdown_flag);
-    std::signal(SIGTERM, set_shutdown_flag);
+        std::signal(SIGINT, set_shutdown_flag);
+        std::signal(SIGTERM, set_shutdown_flag);
+    });
 }
+
+namespace {
 
 bool iequals_ascii(std::string_view a, std::string_view b) {
     if (a.size() != b.size()) return false;
@@ -238,7 +245,17 @@ struct PreparedStmt {
     std::vector<uint8_t> param_types;   // 每参数 2 字节 (type, unsigned)
 };
 
-int make_listen_socket(uint16_t port) {
+} // anonymous namespace
+
+void close_fd(int fd) {
+#ifdef _WIN32
+    ::closesocket(fd);
+#else
+    ::close(fd);
+#endif
+}
+
+int make_listen_socket(uint16_t port, const char* server_label) {
 #ifdef _WIN32
     WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd);
 #endif
@@ -253,39 +270,33 @@ int make_listen_socket(uint16_t port) {
     addr.sin_port = htons(port);
     if (::bind(fd, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
         fmt::print(stderr, "bind :{} failed\n", port);
+        close_fd(fd);
         return -1;
     }
     if (::listen(fd, 64) < 0) {
         fmt::print(stderr, "listen failed\n");
+        close_fd(fd);
         return -1;
     }
-    fmt::print("SQLTiny MySQL server listening on 0.0.0.0:{}\n", port);
+    fmt::print("SQLTiny {} server listening on 0.0.0.0:{}\n", server_label, port);
     return fd;
 }
 
-void close_fd(int fd) {
+// 优雅关闭:直接 close 会发 RST,客户端可能来不及读到 ERR 包
+void graceful_close(int fd) {
 #ifdef _WIN32
-    ::closesocket(fd);
+    ::shutdown(fd, SD_SEND);
 #else
-    ::close(fd);
+    ::shutdown(fd, SHUT_WR);
 #endif
+    // 排空对端剩余数据,直到对端也关闭
+    char tmp[256];
+    while (::recv(fd, tmp, sizeof(tmp), 0) > 0) {}
 }
 
-    // 优雅关闭:直接 close 会发 RST,客户端可能来不及读到 ERR 包
-    void graceful_close(int fd) {
-#ifdef _WIN32
-        ::shutdown(fd, SD_SEND);
-#else
-        ::shutdown(fd, SHUT_WR);
-#endif
-        // 排空对端剩余数据,直到对端也关闭
-        char tmp[256];
-        while (::recv(fd, tmp, sizeof(tmp), 0) > 0) {}
-    }
-
 // 处理一个新连接
-namespace {
 // 原始字节 hex(调试 Navicat 兼容性用,最多 160 字节)
+namespace {
 std::string hex_dump(const uint8_t* p, size_t n) {
     std::string out = fmt::format("[{} bytes] ", n);
     size_t k = std::min<size_t>(n, 160);
@@ -732,11 +743,12 @@ void handle_connection(int client_fd, const ServerConfig& cfg, uint32_t thread_i
     }
 }
 
-} // anonymous
-
 int run_mysql_server(const ServerConfig& cfg) {
-    int listen_fd = make_listen_socket(cfg.port);
-    if (listen_fd < 0) return 1;
+    int listen_fd = make_listen_socket(cfg.port, "MySQL");
+    if (listen_fd < 0) {
+        g_shutdown_requested.store(true, std::memory_order_relaxed);
+        return 1;
+    }
 
     install_shutdown_handlers();
     std::atomic<uint32_t> next_tid{1};

@@ -22,10 +22,10 @@
 <rect x="0" y="0" width="1600" height="6" fill="url(#accent)"/>
 <rect x="30" y="28" width="6" height="46" rx="3" fill="#2546B0"/>
 <text x="48" y="52" font-size="26" font-weight="bold" fill="#14213D">SQLTiny — Architecture</text>
-<text x="48" y="77" font-size="13.5" fill="#5B6B8C">C++20 embedded database · MySQL wire protocol · 4 isolation levels · MVCC transactions</text>
+<text x="48" y="77" font-size="13.5" fill="#5B6B8C">C++20 embedded database · MySQL + PostgreSQL wire protocols · 4 isolation levels · MVCC transactions</text>
 <rect x="1240" y="32" width="330" height="36" rx="18" fill="#E7EDFF" stroke="#3D63D8"/>
 <circle cx="1262" cy="50" r="5" fill="#0E8F7E"/>
-<text x="1278" y="55" font-size="12.5" font-weight="bold" fill="#2546B0">v2.0.6 · 4 ISOLATION LEVELS · MVCC</text>
+<text x="1278" y="55" font-size="12.5" font-weight="bold" fill="#2546B0">v2.3.0 · DUAL WIRE PROTOCOL · PG v3</text>
 
 <!-- ========== PANEL A: REQUEST FLOW ========== -->
 <rect x="30" y="100" width="520" height="1120" rx="14" fill="#FFFFFF" stroke="#CBD8EC"/>
@@ -33,22 +33,24 @@
 <text x="59" y="132" font-size="12.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">A</text>
 <text x="80" y="133" font-size="15" font-weight="bold" fill="#14213D">Request flow</text>
 
-<!-- Step 1 -->
-<rect x="64" y="152" width="452" height="56" rx="8" fill="#FFFFFF" stroke="#CBD8EC"/>
-<circle cx="86" cy="180" r="10" fill="#2546B0"/>
-<text x="86" y="184" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
-<text x="106" y="175" font-size="13" font-weight="bold" fill="#14213D">MySQL client</text>
-<text x="106" y="193" font-size="11" fill="#5B6B8C">mysql CLI · PyMySQL · SQLAlchemy · JDBC · Go</text>
-<path d="M 290 208 L 290 232" fill="none" stroke="#6B7FA8" stroke-width="1.3" marker-end="url(#ah)"/>
-<text x="298" y="224" font-size="10.5" fill="#7A8AA8" font-style="italic">TCP 3306</text>
+<!-- Step 1: dual-protocol clients -->
+<rect x="64" y="152" width="452" height="68" rx="8" fill="#FFFFFF" stroke="#CBD8EC"/>
+<circle cx="86" cy="186" r="10" fill="#2546B0"/>
+<text x="86" y="190" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">1</text>
+<text x="106" y="171" font-size="13" font-weight="bold" fill="#14213D">MySQL / PostgreSQL clients</text>
+<text x="106" y="190" font-size="11" fill="#5B6B8C">MySQL: mysql CLI · PyMySQL · SQLAlchemy · JDBC · Go</text>
+<text x="106" y="209" font-size="11" fill="#5B6B8C">PostgreSQL: psql · psycopg2 / psycopg3 · DBeaver(PG)</text>
+<path d="M 290 220 L 290 232" fill="none" stroke="#6B7FA8" stroke-width="1.3" marker-end="url(#ah)"/>
+<text x="298" y="232" font-size="10.5" fill="#7A8AA8" font-style="italic">TCP 3306 / 5432</text>
 
-<!-- Step 2 -->
-<rect x="64" y="232" width="452" height="56" rx="8" fill="#FFFFFF" stroke="#CBD8EC"/>
-<circle cx="86" cy="260" r="10" fill="#2546B0"/>
-<text x="86" y="264" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
-<text x="106" y="255" font-size="13" font-weight="bold" fill="#14213D">mysql_server — accept() → per-connection thread</text>
-<text x="106" y="273" font-size="11" fill="#5B6B8C">handshake · auth · COM_QUERY loop · OK/EOF status flags</text>
-<path d="M 290 288 L 290 312" fill="none" stroke="#0E8F7E" stroke-width="1.3" marker-end="url(#ahT)"/>
+<!-- Step 2: two wire servers -->
+<rect x="64" y="232" width="452" height="68" rx="8" fill="#FFFFFF" stroke="#CBD8EC"/>
+<circle cx="86" cy="266" r="10" fill="#2546B0"/>
+<text x="86" y="270" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">2</text>
+<text x="106" y="251" font-size="13" font-weight="bold" fill="#14213D">mysql_server / pg_server — accept() → thread</text>
+<text x="106" y="270" font-size="11" fill="#5B6B8C">COM_QUERY / OK·EOF  ·  Simple+Extended Query / ReadyForQuery</text>
+<text x="106" y="289" font-size="11" fill="#5B6B8C">default MySQL · --pg / --both · --port / --pg-port</text>
+<path d="M 290 300 L 290 312" fill="none" stroke="#0E8F7E" stroke-width="1.3" marker-end="url(#ahT)"/>
 
 <!-- Step 3: Session / isolation (teal) -->
 <rect x="64" y="312" width="452" height="68" rx="8" fill="#DDF4EF" stroke="#0E8F7E" stroke-width="1.4"/>
@@ -98,7 +100,7 @@
 <rect x="64" y="768" width="452" height="68" rx="8" fill="#FFF0D8" stroke="#C07A16" stroke-width="1.4"/>
 <circle cx="86" cy="796" r="10" fill="#2546B0"/>
 <text x="86" y="800" font-size="11" font-weight="bold" fill="#FFFFFF" text-anchor="middle">8</text>
-<text x="106" y="789" font-size="13" font-weight="bold" fill="#14213D">WalManager — sql.wal · sql.data snapshot</text>
+<text x="106" y="789" font-size="13" font-weight="bold" fill="#14213D">WalManager — wal/&lt;db&gt;.wal · sql.data snapshot</text>
 <text x="106" y="807" font-size="11" fill="#4C5F82">thread-local txn buffer: commit flush / rollback discard</text>
 <text x="106" y="824" font-size="11" fill="#4C5F82">checkpoint keeps only committed, non-deleted rows</text>
 
@@ -143,15 +145,18 @@
 <rect x="1048" y="152" width="506" height="34" rx="5" fill="#2546B0"/>
 <text x="1301" y="175" font-size="12.5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">Notes</text>
 
-<!-- Row 1: Protocol -->
+<!-- Row 1: Protocol (MySQL + PostgreSQL) -->
 <rect x="596" y="194" width="180" height="62" rx="7" fill="#FFFFFF" stroke="#CBD8EC"/>
-<text x="686" y="230" font-size="14" font-weight="bold" fill="#14213D" text-anchor="middle">Protocol</text>
+<text x="686" y="221" font-size="14" font-weight="bold" fill="#14213D" text-anchor="middle">Protocol</text>
+<text x="686" y="240" font-size="11" fill="#5B6B8C" text-anchor="middle">dual wire</text>
 <rect x="782" y="194" width="260" height="62" rx="7" fill="#F8FAFE" stroke="#CBD8EC"/>
-<text x="912" y="220" font-size="12.5" font-weight="bold" fill="#14213D" text-anchor="middle">mysql_proto.cpp</text>
-<text x="912" y="240" font-size="11" fill="#5B6B8C" text-anchor="middle">Packet encode / decode</text>
+<text x="912" y="212" font-size="12.5" font-weight="bold" fill="#14213D" text-anchor="middle">mysql_proto.cpp · pg_proto.cpp</text>
+<text x="912" y="230" font-size="11" fill="#5B6B8C" text-anchor="middle">packet / message encode · decode</text>
+<text x="912" y="248" font-size="11" fill="#5B6B8C" text-anchor="middle">mysql_server.cpp · pg_server.cpp</text>
 <rect x="1048" y="194" width="506" height="62" rx="7" fill="#FFFFFF" stroke="#CBD8EC"/>
-<text x="1070" y="218" font-size="11.5" fill="#4C5F82">server_version 5.7.0-SQLTiny · per-connection packet seq · COM_FIELD_LIST</text>
-<text x="1070" y="238" font-size="11.5" fill="#4C5F82">OK / EOF report SERVER_STATUS_AUTOCOMMIT and SERVER_STATUS_IN_TRANS</text>
+<text x="1070" y="211" font-size="11.5" fill="#4C5F82">MySQL 5.7.0-SQLTiny · COM_* · prepared stmt · OK/EOF status flags</text>
+<text x="1070" y="230" font-size="11.5" fill="#4C5F82">PostgreSQL v3 · Startup/Auth · Simple+Extended Query · OID / text+binary</text>
+<text x="1070" y="249" font-size="11.5" fill="#4C5F82">ParameterStatus · BackendKeyData · SQLSTATE · 25P02 · ReadyForQuery I/T/E</text>
 <path d="M 596 260 L 1554 260" stroke="#E9EFF8" stroke-width="1"/>
 
 <!-- Row 2: Parser -->
@@ -166,6 +171,7 @@
 <text x="1070" y="286" font-size="11.5" fill="#4C5F82">@@xxx as Ident · func_names[] whitelist · SHOW VARIABLES LIKE 'xxx%'</text>
 <text x="1070" y="306" font-size="11.5" fill="#4C5F82">SET [SESSION] TRANSACTION ISOLATION LEVEL → IsolationLevel 1/2/4/8</text>
 <text x="1070" y="326" font-size="11.5" fill="#4C5F82">START TRANSACTION ... LEVEL · SAVEPOINT / ROLLBACK TO / RELEASE</text>
+<text x="1070" y="342" font-size="11.5" fill="#4C5F82">PG: expr::type · E'...' strings · multi-word types · pg_catalog. prefix</text>
 <path d="M 596 350 L 1554 350" stroke="#E9EFF8" stroke-width="1"/>
 
 <!-- Row 3: AST / Expr -->
@@ -186,13 +192,13 @@
 <text x="686" y="480" font-size="14" font-weight="bold" fill="#14213D" text-anchor="middle">Isolation</text>
 <rect x="782" y="424" width="260" height="88" rx="7" fill="#EAF9F5" stroke="#0E8F7E"/>
 <text x="912" y="444" font-size="12.5" font-weight="bold" fill="#14213D" text-anchor="middle">session.cpp</text>
-<text x="912" y="460" font-size="11" fill="#4C5F82" text-anchor="middle">setIsolation() · readSCN()</text>
+<text x="912" y="460" font-size="11" fill="#4C5F82" text-anchor="middle">setIsolation() · readSCN() · GUCs</text>
 <text x="912" y="476" font-size="11" fill="#4C5F82" text-anchor="middle">begin / commit / rollback</text>
-<text x="912" y="492" font-size="11" fill="#4C5F82" text-anchor="middle">savepoints · wal_buffer_</text>
+<text x="912" y="492" font-size="11" fill="#4C5F82" text-anchor="middle">savepoints · wal_buffer_ · pg_settings</text>
 <rect x="1048" y="424" width="506" height="88" rx="7" fill="#FFFFFF" stroke="#CBD8EC"/>
 <text x="1070" y="444" font-size="11.5" fill="#4C5F82">setIsolation(): RU → RC (+ read-only next txn), RR → SERIALIZABLE</text>
 <text x="1070" y="462" font-size="11.5" fill="#4C5F82">session default is persistent; SET TRANSACTION affects only the next txn</text>
-<text x="1070" y="480" font-size="11.5" fill="#4C5F82">SET AUTOCOMMIT=0/1 · rollbackToSavepoint() · finishTransaction()</text>
+<text x="1070" y="480" font-size="11.5" fill="#4C5F82">SET AUTOCOMMIT · rollbackToSavepoint() · pg_settings GUC · finishTransaction()</text>
 <text x="1070" y="498" font-size="11.5" fill="#4C5F82">WalBufferScope routes the thread-local WAL buffer to the active session</text>
 <path d="M 596 516 L 1554 516" stroke="#E9EFF8" stroke-width="1"/>
 
@@ -245,10 +251,10 @@
 <rect x="782" y="812" width="260" height="82" rx="7" fill="#FFF7E8" stroke="#C07A16"/>
 <text x="912" y="832" font-size="12.5" font-weight="bold" fill="#14213D" text-anchor="middle">wal_manager.cpp</text>
 <text x="912" y="850" font-size="12.5" font-weight="bold" fill="#14213D" text-anchor="middle">snapshot.cpp</text>
-<text x="912" y="868" font-size="11" fill="#4C5F82" text-anchor="middle">sql.wal · sql.data</text>
+<text x="912" y="868" font-size="11" fill="#4C5F82" text-anchor="middle">wal/&lt;db&gt;.wal · sql.data</text>
 <rect x="1048" y="812" width="506" height="82" rx="7" fill="#FFFFFF" stroke="#CBD8EC"/>
 <text x="1070" y="832" font-size="11.5" fill="#4C5F82">append() routes to the txn buffer; flush_txn_buffer() on commit only</text>
-<text x="1070" y="850" font-size="11.5" fill="#4C5F82">Startup: sql.data snapshot → replay sql.wal → resume SCN counter</text>
+<text x="1070" y="850" font-size="11.5" fill="#4C5F82">Startup: sql.data → replay wal/_catalog.wal + wal/&lt;db&gt;.wal → resume SCN</text>
 <text x="1070" y="868" font-size="11.5" fill="#4C5F82">Snapshot uses for_each_visible(MAX_SCN); deleted rows never revived</text>
 <path d="M 596 906 L 1554 906" stroke="#E9EFF8" stroke-width="1"/>
 
@@ -266,9 +272,9 @@
 <text x="942" y="1009" font-size="10.5" fill="#4C5F82">70/70 match vs SQLite + 2 documented</text>
 <text x="942" y="1025" font-size="10.5" fill="#4C5F82">expected divergences</text>
 <rect x="1242" y="966" width="298" height="76" rx="7" fill="#FFF0D8" stroke="#C07A16"/>
-<text x="1258" y="990" font-size="12" font-weight="bold" fill="#14213D">Regression</text>
-<text x="1258" y="1009" font-size="10.5" fill="#4C5F82">ctest 10/10 · full_flow 48/48 ·</text>
-<text x="1258" y="1025" font-size="10.5" fill="#4C5F82">WAL recovery &amp; concurrency OK</text>
+<text x="1258" y="990" font-size="12" font-weight="bold" fill="#14213D">Protocol regression</text>
+<text x="1258" y="1009" font-size="10.5" fill="#4C5F82">ctest 14/14 · PG 67/67 + 82/82 ·</text>
+<text x="1258" y="1025" font-size="10.5" fill="#4C5F82">employees 39/39 MATCH · WAL OK</text>
 
 <text x="610" y="1066" font-size="12" font-weight="bold" fill="#2546B0">Isolation semantics (4 levels)</text>
 <text x="610" y="1086" font-size="11.5" fill="#4C5F82">READ UNCOMMITTED → READ COMMITTED (+ read-only when set for the next transaction)</text>
@@ -277,5 +283,5 @@
 <text x="610" y="1137" font-size="11.5" fill="#4C5F82">SERIALIZABLE → stale / concurrent row writes abort with 40001 (MySQL errno 1213)</text>
 <text x="610" y="1161" font-size="12" font-weight="bold" fill="#B4690E">Known gaps</text>
 <text x="610" y="1179" font-size="11.5" fill="#4C5F82">① FOR UPDATE / LOCK IN SHARE MODE · deadlock detection · wait queue</text>
-<text x="610" y="1196" font-size="11.5" fill="#4C5F82">② caching_sha2_password / SSL auth · replication · >16MB result set chunking</text>
+<text x="610" y="1196" font-size="11.5" fill="#4C5F82">② caching_sha2_password / SSL auth · replication · PG COPY / RETURNING · binary numeric · >16MB chunking</text>
 </svg>

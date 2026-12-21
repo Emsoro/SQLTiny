@@ -1,10 +1,10 @@
-# SQLTiny — Lightweight Embedded Database · MySQL Protocol Compatible
+# SQLTiny — Lightweight Embedded Database · MySQL / PostgreSQL Protocol Compatible
 
-> **Current version `v2.2.4` (2026-11-26)** · The version number is maintained in `CMakeLists.txt` (`project(SQLTiny VERSION 2.2.4)`), `vcpkg.json` (`version-string`) and the startup banner in `src/main.cpp`. The wire protocol still reports `5.7.0-SQLTiny` for MySQL client compatibility — that string is unrelated to the product version.
+> **Current version `v2.3.0` (2026-12-22)** · The version number is maintained in `CMakeLists.txt` (`project(SQLTiny VERSION 2.3.0)`), `vcpkg.json` (`version-string`) and the startup banner in `src/main.cpp`. The wire protocol reports `5.7.0-SQLTiny` for MySQL clients and `PostgreSQL 14.0` for PostgreSQL clients — those strings are unrelated to the product version.
 >
-> v2.2.4 delivers **per-database WAL files**: each database gets its own WAL, catalog-level events go to `_catalog.wal`, and the legacy single `sql.wal` remains readable. See "What's new in v2.2.4" below.
+> v2.3.0 delivers the **PostgreSQL wire protocol (v3)**: `psql` / `psycopg2` / `psycopg3` can connect directly. Startup keeps the original MySQL-by-default behavior: add `--pg` to serve PostgreSQL, or `--both` for both protocols (`--port` = MySQL port, `--pg-port` = PG port, both optional with defaults). The legacy `--protocol MODE` flags remain fully compatible. See "What's new in v2.3.0" below.
 
-**SQLTiny** is a lightweight relational database written from scratch in modern C++20, with its core design inspired by [HSQLDB](http://hsqldb.org/). It additionally exposes the **MySQL Wire Protocol**, so standard MySQL clients (`mysql` CLI, Navicat, DBeaver, Connector/J, PyMySQL, DBX/dbExpress) can connect directly.
+**SQLTiny** is a lightweight relational database written from scratch in modern C++20, with its core design inspired by [HSQLDB](http://hsqldb.org/). It additionally exposes the **MySQL Wire Protocol** and the **PostgreSQL Wire Protocol (v3)**, so standard MySQL clients (`mysql` CLI, Navicat, DBeaver, Connector/J, PyMySQL, DBX/dbExpress) and PostgreSQL clients (`psql`, psycopg2, psycopg3, DBeaver PG) can connect directly.
 
 > The full project plan lives in [`CODEPLAN.md`](./CODEPLAN.md) — architecture mapping, technology choices and milestone acceptance are all documented there.
 
@@ -19,6 +19,7 @@
 | 🧠 **Pure C++20** | No Java / SQLite / RocksDB dependency |
 | 🗄️ **Embedded first** | In-process C++ calls or TCP client connections — two modes |
 | 🎯 **MySQL protocol compatible** | PyMySQL / mysql CLI / Navicat / SQLAlchemy / **dbExpress (DBX) drivers** connect directly; handshake + type inference + NULL codec complete |
+| 🐘 **PostgreSQL protocol compatible** | PG wire protocol **v3**: psql / psycopg2 / psycopg3 connect directly; Simple + Extended Query, text/binary formats, transaction state machine, SQLSTATE error codes; can serve MySQL and PostgreSQL simultaneously (`--both`) |
 | 🔧 **Server-side prepared statements** | Full binary protocol for `COM_STMT_PREPARE / EXECUTE / CLOSE / RESET / SEND_LONG_DATA` |
 | 🗂️ **information_schema** | Virtual tables such as SCHEMATA / TABLES / COLUMNS — third-party tool metadata browsing works out of the box |
 | 🗃️ **Multi-database catalog** | CREATE/DROP/USE DATABASE with per-database table registries |
@@ -37,6 +38,114 @@
 > 🔒 **Lock hierarchy**: Catalog.mu_ (DDL) → Table.mu_ shared_lock (concurrent SELECT readers) / unique_lock (exclusive DML) → RowLockMap (row-level conflict detection) → TransactionManager.writeLock_ (commit boundary) → WalManager.mu_ (WAL file I/O)
 >
 > 🧊 **MVCC**: SELECT takes no locks at all; `for_each_visible(querySCN, readerTxn)` filters by `createSCN/deleteSCN` and `pendingTxn`. Uncommitted rows are visible only to their owning transaction; `finalize_commit` publishes them at commit.
+
+---
+
+## 🆕 What's new in v2.3.0 (PostgreSQL wire protocol v3, 2026-12-22)
+
+A full PostgreSQL v3 protocol implementation (`src/net/pg_proto.*` + `src/net/pg_server.*`) shares the same engine and session layer with the MySQL protocol; the protocol mode is selected via CLI flags.
+
+```
+(default)        MySQL only, --port defaults to 3306 — identical to the previous version
+--pg             PostgreSQL only, --pg-port defaults to 5432
+--both           Start MySQL and PostgreSQL together
+--port N         MySQL listen port (default 3306)
+--pg-port N      PostgreSQL listen port (default 5432)
+--protocol MODE  [legacy] mysql (default) | postgres (pg/postgresql) | both (all)
+```
+
+- **Default**: with no protocol flag, only MySQL starts (default `3306`) — existing scripts and usage are unchanged.
+- **`--pg`**: PostgreSQL only, listening on `--pg-port` (default `5432`); `--port` is unused in this mode.
+- **`--both`**: MySQL (`--port`, default 3306) and PostgreSQL (`--pg-port`, default 5432) in one process; the two ports must differ. Both share `SHUTDOWN`/signal exit and connection counting.
+- **Legacy compatibility**: `--protocol mysql|postgres|both` and its old port semantics are fully preserved — `--protocol postgres` uses `--port` for the PG port (default 5432, `--pg-port` overrides); giving `--pg-port` alone in mysql/default mode upgrades to both. Do not mix `--pg`/`--both` with `--protocol`.
+- `--user` / `--password` / `--data-dir` / `--query-log` apply to both protocols.
+- No `--password` configured → Trust auth; with `--password` the server requires `AuthenticationCleartextPassword`.
+- Connection defaults: `user=root`, database `default`; unknown database returns `3D000`. For psql / DBX / DBeaver / GoNavi defaults: `user=postgres` is accepted as an alias for the configured user, and a `database` equal to the user name or `postgres` / `template1` falls back to `default` when that database does not exist. Other unknown users/databases still return `28000` / `3D000`.
+- Metadata compatibility: `pg_namespace` (listing `public` and databases), `pg_database` (`datname`/`datistemplate`, etc.), `pg_class` (both `relkind='r'` table entries and `relkind='i'` index entries), `pg_attribute`, `pg_attrdef`, `pg_index`, `pg_am` (`btree`), `pg_index_columns`, `pg_inherits`, `pg_range`, `pg_type` (populated with built-in type OIDs such as `int4`/`varchar`/`bool` to avoid DBX type-probe spinning), `pg_views`, `pg_proc`, `pg_description`, `pg_constraint`, `pg_trigger` virtual tables and `information_schema.sequences`/`constraint_column_usage` etc. (the `pg_attrdef`/`pg_inherits`/`pg_range`/`pg_views`/`pg_proc`/`pg_description`/`pg_constraint`/`pg_trigger` and those information_schema ones are structurally-correct empty tables), plus `LIKE ... ESCAPE 'c'`, `||` string concatenation, `to_jsonb(...) ->> '...'`, `expr::type` and PG functions `host()` / `inet_server_addr()` / `inet_server_port()` / `obj_description()` / `col_description()` / `format_type()` / `pg_get_expr()`, so clients such as GoNavi / DBeaver / DBX / SilKit can list databases/tables/columns/views/sequences/indexes, discover schemas and configure `search_path` after connecting.
+  - **Index metadata from the same source as MySQL**: `pg_index` / `pg_index_columns` / `pg_class(relkind='i')` / `pg_am` are expanded live from `TableDef` (primary and secondary indexes), matching MySQL `SHOW INDEX` / `information_schema.STATISTICS`. Both families of GUI index queries are intercepted and mapped to `pg_index_columns`: `JOIN unnest(ix.indkey) WITH ORDINALITY` (5-column per-index-column result) and DBeaver/DBX's `JOIN LATERAL unnest(ix.indkey, ix.indclass)` / `ARRAY(SELECT ... FROM generate_series(...))` (13-column result including `columns`/`column_opclasses`/`key_options`/`constraint_backed`, with array columns sent as `text[]`/`bool[]`/`int2[]` OIDs), avoiding `42601` / `Unknown column`.
+
+### Quick start
+
+```powershell
+# 0) Default: MySQL only (3306), identical to previous versions
+.\build\Release\sqltiny_server.exe --user root
+# custom MySQL port
+.\build\Release\sqltiny_server.exe --port 3307 --user root
+
+# 1) Add --pg: PostgreSQL only (default 5432; use --pg-port if a local PostgreSQL listens there)
+.\build\Release\sqltiny_server.exe --pg --user root
+# with persistence
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root --data-dir .\sqltiny_data
+
+# 2) Add --both: both protocols in one process (MySQL 3306 + PostgreSQL 5432)
+.\build\Release\sqltiny_server.exe --both --user root
+.\build\Release\sqltiny_server.exe --both --port 3306 --pg-port 5432 --user root
+
+# 3) Password mode
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root --password secret
+```
+
+**psql**
+
+```powershell
+psql -h 127.0.0.1 -p 5432 -U root -d default -c "SELECT version()"
+psql -h 127.0.0.1 -p 5432 -U root -d default
+# in password mode psql prompts for the password (or set PGPASSWORD=secret)
+```
+
+**Python drivers**
+
+```python
+# psycopg2
+import psycopg2
+conn = psycopg2.connect(host="127.0.0.1", port=5432, user="root", dbname="default")
+cur = conn.cursor()
+cur.execute("CREATE TABLE IF NOT EXISTS t(id INT PRIMARY KEY, name VARCHAR(32))")
+cur.execute("INSERT INTO t VALUES (%s, %s)", (1, "alice"))
+cur.execute("SELECT id, name FROM t WHERE id = %s", (1,))
+print(cur.fetchone())
+conn.commit(); conn.close()
+
+# psycopg3
+import psycopg
+with psycopg.connect("host=127.0.0.1 port=5432 user=root dbname=default") as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT %s::int + 1", (41,))
+        print(cur.fetchone())
+```
+
+**GUI clients**: create a PostgreSQL connection with Host `127.0.0.1`, Port `5432`, Database `default`, User `root`, empty password (or the `--password` value).
+
+**PG-style SQL examples**
+
+```sql
+SELECT version();                          -- PostgreSQL 14.0 (SQLTiny 2.3.0) ...
+SELECT current_user, current_database();   -- root | default
+SHOW server_version;                       -- 14.0
+SELECT '123'::int + 1, '3.5'::double precision, 'x'::varchar(8);
+SELECT current_setting('server_encoding'); -- UTF8
+SELECT set_config('application_name', 'demo', false);
+CREATE TABLE t(id INT PRIMARY KEY, d DOUBLE PRECISION, s VARCHAR(16), ts TIMESTAMP, b BOOLEAN);
+INSERT INTO t VALUES (1, 2.5, 'hi', '2024-02-29 13:45:06', true);
+BEGIN; SAVEPOINT sp1; ROLLBACK TO SAVEPOINT sp1; COMMIT;
+```
+
+> Note: `INSERT ... RETURNING` is not implemented yet — use `SELECT` after inserting.
+
+Coverage:
+
+| Stage | Support |
+|---|---|
+| Startup / auth | StartupMessage (3.0), SSLRequest/GSSENCRequest → `'N'`, CancelRequest, Trust auth (no password configured) / `AuthenticationCleartextPassword` (with `--password`), ParameterStatus (`server_version=14.0`, etc.), BackendKeyData, ReadyForQuery (`I/T/E`) |
+| Simple query | `Q` with multi-statement splitting, `EmptyQueryResponse`, RowDescription / DataRow / CommandComplete (`SELECT n` / `INSERT 0 n` / `UPDATE n` / `DELETE n` / DDL tags) |
+| Extended query | Parse `P` / Bind `B` / Describe `D` (statement & portal) / Execute `E` (with `max_rows` → `PortalSuspended`) / Close `C` / Flush `H` / Sync `S`; skip until Sync after errors; `ParameterDescription`, `NoData` |
+| Parameters & types | `$1..$n` text/binary parameter binding; text/binary result encoding (integers/floats/bool/text/date/time/timestamp/bytea); OID mapping (bool=16, int4=23, int8=20, varchar=1043, text=25, date=1082, timestamp=1114, numeric=1700, …) |
+| Transactions | `BEGIN/COMMIT/ROLLBACK/END/ABORT/SAVEPOINT/ROLLBACK TO/RELEASE` normalization; ReadyForQuery status; failed-transaction state `25P02`; `COMMIT` in aborted state behaves as `ROLLBACK` |
+| SQL compatibility | `expr::type` casts (`'123'::int`, `'3.5'::double precision`, `'x'::varchar(8)`, `numeric(10,2)`, `int[]`); PG type aliases (`DOUBLE PRECISION`, `CHARACTER VARYING`, `TIMESTAMP WITH TIME ZONE`, `bool`, `bytea`, `int2/4/8`, `jsonb`); `E'...'` escape strings; `pg_catalog.` prefix stripping; `SHOW <guc>` |
+| Built-ins / GUCs | `version()` (PG style), `current_user/session_user/current_role/current_catalog/current_schema` (optional parentheses), `current_database()`, `pg_backend_pid()`, `pg_is_in_recovery()`, `current_setting()` / `set_config()`; GUC defaults (`server_version=14.0`, `server_encoding=UTF8`, `DateStyle=ISO, MDY`, `TimeZone=UTC`, …) and no-op statements (`RESET/DISCARD/DEALLOCATE/VACUUM/ANALYZE/CHECKPOINT`) |
+| Error mapping | MySQL errno → SQLSTATE: 1062→23505, 1146→42P01, 1054→42703, 1064→42601, 1049→3D000, bad user→28000, bad password→28P01, unknown message→08P01, etc. |
+
+Known limitations: `COPY` protocol is not implemented (COPY data messages are ignored); `::` cast result columns are reported as varchar in RowDescription; binary `numeric` parameters/results fall back to text; `INSERT ... RETURNING` is not supported.
 
 ---
 
@@ -637,7 +746,7 @@ cmake --build --preset windows-asan --target sqltiny_server
 | `build/Debug/dbx_probe.exe` | client compatibility probe | runs typical DBX/dbExpress connect/metadata/transaction SQL in-process — **58/58 PASS** |
 | `tests/benchmark/test_txn_vs_sqlite.py` | transaction behavior comparison | SQLTiny vs SQLite across four levels + WAL restart — **70/70 consistent** |
 | `tests/functional/test_full_flow.py` | PyMySQL full flow (two connections) | DDL/INSERT→SELECT* with NULL→WHERE/ORDER/aggregates/HAVING→JOIN→UPDATE/DELETE→constraints and error codes→transactions/SAVEPOINT/autocommit→isolation levels/40001→multi-database→cleanup — **48 PASS / 0 GAP** |
-| `tests/functional/test_sqlalchemy.py` | SQLAlchemy 2.x | Engine/Core/ORM/2.0-style expressions/`text():param`/rollback/relationship/`engine.begin()`/type mapping/Inspector — **33 PASS / 0 FAIL / 0 GAP** (`DESCRIBE` / `SHOW FULL TABLES` supported) |
+| `tests/functional/test_sqlalchemy.py` | SQLAlchemy 2.x dual-protocol CRUD | Self-hosted `--both` server; full CRUD over both `mysql+pymysql` and `postgresql+psycopg2`: Engine/Core/DDL/INSERT/SELECT(aggregate·JOIN)/ORM/2.0 expressions/`text():param`/rollback/`engine.begin()`/type mapping/reconnect, plus Inspector on MySQL — **59 PASS / 0 FAIL / 0 GAP** (MySQL 31 + PostgreSQL 28; PG catalog reflection is a known limitation) |
 | `tests/benchmark/test_vs_sqlite.py` | behavior comparison | the same logical SQL asserted on SQLTiny vs SQLite — **all green** |
 | `tests/benchmark/test_perf_vs_sqlite.py` | performance comparison | Release server, single/multi-process vs SQLite, results in `benchmark/perf_sqlite_*` (JSON + CSV + `perf_sqlite_latest.json`) — **runs clean** |
 | `tests/benchmark/compare_employees.py` | employees benchmark | MySQL 3306 vs SQLTiny 3307, 39 queries accuracy + timing, results in `benchmark/employees_*` — **39/39 MATCH** |
@@ -682,9 +791,9 @@ python tests\functional\test_stmt_prepare.py    # COM_STMT_* prepared protocol (
 python tests\stability\stress_stability.py --self-server --phase all   # stress suite (self-hosted)
 ```
 
-### Test overview (CTest 10/10 · 8 Python scripts)
+### Test overview (CTest 14/14 · 9 Python scripts)
 
-> `smoke_m25_e2e` connects over TCP to **3307** and needs a running server; without one CTest is 11/12.
+> `smoke_m25_e2e` connects over TCP to **3307** and needs a running server; without one CTest is 13/14.
 ```
 smoke_m1              3/3   PASS  Value / AVL / Lexer
 smoke_m2              5/5   PASS  CRUD / aggregates / expressions / DDL edge / IS NULL
@@ -695,9 +804,11 @@ smoke_m25_e2e        13/13  PASS  MySQL wire C++ client E2E
 smoke_m6_isolation  493/493 PASS  four isolation levels + transactions / savepoints / conflicts
 smoke_m6_hsqldb_matrix 73 PASS / 0 GAP   SQL semantics matrix + JOIN optimization/EXPLAIN regression
 smoke_m6_session_db  PASS        multi-database session isolation (per-connection USE / handshake db)
+smoke_pg_proto       148/148 PASS  PostgreSQL protocol: codec + SQL compatibility + raw-socket end-to-end
+test_postgres_proto  108/108  PASS   PostgreSQL protocol: raw handshake / psycopg2 / psycopg3 / password auth / both / legacy --protocol / postgres alias / DBX+GoNavi+SilKit metadata / MySQL-equivalent indexes
 test_full_flow       48 PASS / 0 GAP    PyMySQL full flow (two connections)
 test_txn_vs_sqlite   70/70 compared     four isolation levels + WAL restart vs SQLite
-test_sqlalchemy      33 PASS / 0 FAIL / 0 GAP  15 groups
+test_sqlalchemy      59 PASS / 0 FAIL / 0 GAP  dual-protocol CRUD: MySQL 31 + PostgreSQL 28 (self-hosted --both server)
 test_vs_sqlite       all green          same logic, SQLTiny vs SQLite
 test_wal_recovery    all pass           server restart / UPDATE / DELETE state recovery
 test_perf_vs_sqlite  runs clean         Release server single/multi-process vs SQLite
@@ -729,8 +840,10 @@ r = s.execute("SELECT name, age FROM users WHERE age > 28 ORDER BY age");
 ### Option B: TCP server + mysql / PyMySQL client
 
 ```powershell
-# Start the server (no password check in development, user=root is enough)
+# Start the server (default MySQL only on 3306; no password check in development, user=root is enough)
 .\build\Debug\sqltiny_server.exe --port 3306 --user root
+# serve PostgreSQL at the same time:
+.\build\Debug\sqltiny_server.exe --both --port 3306 --pg-port 5432 --user root
 
 # mysql CLI
 mysql -h 127.0.0.1 -P 3306 -u root
@@ -739,12 +852,58 @@ mysql -h 127.0.0.1 -P 3306 -u root
 python -c "import pymysql; c=pymysql.connect(host='127.0.0.1',port=3306,user='root'); cur=c.cursor(); cur.execute('SELECT 1'); print(cur.fetchone())"
 ```
 
+### Option C: PostgreSQL protocol (psql / psycopg2 / psycopg3 / GUI clients)
+
+```powershell
+# 1. Add --pg: PostgreSQL-only server (default port 5432; --pg-port overrides)
+.\build\Release\sqltiny_server.exe --pg --user root
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root
+
+# 2. Add --both: both protocols (MySQL 3306 + PostgreSQL 5432)
+.\build\Release\sqltiny_server.exe --both --user root
+.\build\Release\sqltiny_server.exe --both --port 3306 --pg-port 5432 --user root
+
+# 3. Persistence + password
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root `
+    --password secret --data-dir .\sqltiny_data
+
+# 4. psql (database defaults to "default" when -d is omitted)
+psql -h 127.0.0.1 -p 5432 -U root -d default -c "SELECT version(), current_database()"
+psql -h 127.0.0.1 -p 5432 -U root -d default
+```
+
+```python
+# psycopg2
+import psycopg2
+conn = psycopg2.connect(host="127.0.0.1", port=5432, user="root", dbname="default")
+cur = conn.cursor()
+cur.execute("SELECT %s::int + 1", ("41",))
+print(cur.fetchone())          # (42,)
+conn.commit(); conn.close()
+
+# psycopg3
+import psycopg
+with psycopg.connect("host=127.0.0.1 port=5432 user=root dbname=default") as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT current_setting('server_version')")
+        print(cur.fetchone())  # ('14.0',)
+```
+
+> GUI clients (DBeaver / DataGrip / pgAdmin): create a PostgreSQL connection with Host `127.0.0.1`, Port `5432`, Database `default`, User `root`, empty password (or the `--password` value).
+>
+> In PostgreSQL mode `version()` returns `PostgreSQL 14.0 (SQLTiny 2.3.0) ...`; the server advertises itself as 14.0 for client compatibility while the real product version is shown in the startup banner. See "What's new in v2.3.0" for supported PG syntax and limitations.
+
 ### CLI flags
 
 ```
-sqltiny_server [--port <n>] [--user <name>] [--password <pwd>] [--data-dir <DIR>] [--query-log <FILE>]
-               defaults: --port 3306 --user root
-               --data-dir   omitted = in-memory mode (no persistence, data lost on restart)
+sqltiny_server [--pg | --both] [--port <n>] [--pg-port <n>] [--protocol MODE] [--user <name>] [--password <pwd>] [--data-dir <DIR>] [--query-log <FILE>]
+               default (no protocol flag) = MySQL only, --port 3306 --user root
+               --pg          PostgreSQL only (--pg-port defaults to 5432)
+               --both        Start MySQL and PostgreSQL together
+               --port        MySQL listen port (default 3306)
+               --pg-port     PostgreSQL listen port (default 5432)
+               --protocol    [legacy] mysql | postgres | both (old port semantics preserved)
+               --data-dir    omitted = in-memory mode (no persistence, data lost on restart)
                --query-log  logs handshake/auth/every raw command packet as hex plus results
 
 SQL import / dump (requires --data-dir, exits when done):
@@ -903,7 +1062,7 @@ SQLTiny/
     ├── dbx_probe.cpp          DBX/dbExpress client compatibility probe (58 assertions)
     ├── test_stmt_prepare.py   prepared statement binary protocol test (7 assertions)
     ├── test_full_flow.py      PyMySQL full flow (two connections, transactions/isolation levels)
-    ├── test_sqlalchemy.py     SQLAlchemy 2.x, 15 groups: Engine/Core/ORM/2.0 expressions/transactions/type mapping/Inspector
+    ├── test_sqlalchemy.py     SQLAlchemy 2.x dual-protocol CRUD (MySQL + PostgreSQL, self-hosted --both server)
     ├── test_vs_sqlite.py      SQLTiny vs SQLite behavior comparison
     ├── test_perf_vs_sqlite.py large-volume INSERT + JOIN performance comparison
     ├── test_concurrency.py    multi-threaded concurrent read/write

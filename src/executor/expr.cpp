@@ -372,7 +372,8 @@ types::Value Executor::eval(const ast::Expression& e, const ExecContext& ctx) co
     return types::Value::make_null();
 }
 
-types::Value Executor::eval_like(const types::Value& v, const types::Value& pattern) const {
+types::Value Executor::eval_like(const types::Value& v, const types::Value& pattern,
+                                 const types::Value* escape) const {
     if (v.is_null() || pattern.is_null()) return types::Value::make_null();
     std::string s = v.is_string() ? v.v_str : v.to_string();
     // 去掉引号
@@ -380,14 +381,34 @@ types::Value Executor::eval_like(const types::Value& v, const types::Value& patt
     std::string p = pattern.is_string() ? pattern.v_str : pattern.to_string();
     if (p.size() >= 2 && p.front() == '\'' && p.back() == '\'') p = p.substr(1, p.size()-2);
 
-    // 转成简易通配:% 匹配任意,_ 匹配单字符,暂不支持转义
+    // 可选 ESCAPE 字符(如 PG 的 LIKE 'pg|_%' ESCAPE '|'):转义后按字面量匹配
+    char esc = '\0';
+    if (escape && !escape->is_null()) {
+        std::string e = escape->is_string() ? escape->v_str : escape->to_string();
+        if (e.size() >= 2 && e.front() == '\'' && e.back() == '\'') e = e.substr(1, e.size()-2);
+        if (e.size() == 1) esc = e[0];
+    }
+
+    // 转成简易通配:% 匹配任意,_ 匹配单字符,esc 后的字符按字面量
+    auto regex_quote = [](char c) {
+        return std::string("\\") + c;
+    };
+    auto is_regex_meta = [](char c) {
+        return c == '.' || c == '\\' || c == '*' || c == '+' || c == '?' ||
+               c == '(' || c == ')' || c == '[' || c == ']' || c == '{' ||
+               c == '}' || c == '|' || c == '^' || c == '$';
+    };
     std::string re; re.reserve(p.size() + 2);
     re += '^';
-    for (char c : p) {
-        if (c == '%') re += ".*";
+    for (size_t i = 0; i < p.size(); ++i) {
+        char c = p[i];
+        if (esc != '\0' && c == esc && i + 1 < p.size()) {
+            // 转义字符:下一个字符按字面量(不再解释 % / _)
+            char lit = p[++i];
+            re += is_regex_meta(lit) ? regex_quote(lit) : std::string(1, lit);
+        } else if (c == '%') re += ".*";
         else if (c == '_') re += '.';
-        else if (c == '.' || c == '\\' || c == '*' || c == '+' || c == '?' || c == '(' || c == ')')
-            re += std::string("\\") + c;
+        else if (is_regex_meta(c)) re += regex_quote(c);
         else re += c;
     }
     re += '$';
@@ -419,6 +440,10 @@ types::Value Executor::eval_function(
                 auto dot = ctx.primary_table.find('.');
                 vtbl = ctx.exec->build_information_schema_table(
                     ctx.primary_table.substr(0, dot), ctx.primary_table.substr(dot + 1));
+                tbl = vtbl.get();
+            } else if (ctx.exec && Executor::is_pg_catalog_name(ctx.primary_table)) {
+                // pg_catalog 虚拟表
+                vtbl = ctx.exec->build_pg_catalog_table(ctx.primary_table);
                 tbl = vtbl.get();
             } else {
                 tbl = ctx.catalog.get_table(ctx.primary_table, default_db());
@@ -464,7 +489,8 @@ types::Value Executor::eval_function(
         if (args.size() < 2) return types::Value::make_null();
         auto v = eval(*args[0], ctx);
         auto pat = eval(*args[1], ctx);
-        return eval_like(v, pat);
+        types::Value esc = args.size() >= 3 ? eval(*args[2], ctx) : types::Value::make_null();
+        return eval_like(v, pat, args.size() >= 3 ? &esc : nullptr);
     }
 
     // DIV 整除
@@ -532,20 +558,192 @@ types::Value Executor::eval_function(
             type.find("BINARY") != std::string::npos) {
             return types::Value::make_string(raw(v));
         }
+        if (type.find("REGCLASS") != std::string::npos) {
+            // DBX 用 (quote_ident($1)||'.'||quote_ident($2))::regclass 取表 OID。
+            // 依 pg_class 的 oid 分配规则(100 起,按库/表顺序)解析出对应 oid。
+            std::string name = raw(v);
+            // 去掉可能的双引号
+            std::string clean;
+            for (char c : name) if (c != '"') clean += c;
+            std::string db = (ctx.exec ? ctx.exec->default_db() : ctx.catalog.current_database());
+            std::string tbl = clean;
+            auto dot = clean.find('.');
+            if (dot != std::string::npos) {
+                db = clean.substr(0, dot);
+                tbl = clean.substr(dot + 1);
+            }
+            // 与 build_pg_catalog_table 的 class_entries 同序:100 起,先按库枚举,再 public 视图
+            int64_t oid = 100;
+            for (auto& d : ctx.catalog.list_databases()) {
+                if (d == "public" || d == "pg_catalog" || d == "information_schema") continue;
+                for (auto& t : ctx.catalog.table_names(d)) {
+                    if (d == db && _stricmp(t.c_str(), tbl.c_str()) == 0)
+                        return types::Value::make_int(oid);
+                    ++oid;
+                }
+            }
+            return types::Value::make_int(0);
+        }
         return v;
     }
 
     // 普通函数
     if (lower == "version") {
+        if (session_ && session_->pg_protocol)
+            return types::Value::make_string("PostgreSQL 14.0 (SQLTiny 2.3.0) on x86_64-pc-windows, compiled by MSVC, 64-bit");
         return types::Value::make_string("5.7.0-SQLTiny");
     }
     if (lower == "user" || lower == "current_user") {
+        if (session_ && session_->pg_protocol)
+            return types::Value::make_string(session_->user);
         return types::Value::make_string("root@localhost");
     }
-    if (lower == "database" || lower == "schema") {
+    if (lower == "database" || lower == "schema" ||
+        lower == "current_database" || lower == "current_catalog" || lower == "current_schema") {
         // M6 P1: current db 是 per-session 状态 (#7)
         return types::Value::make_string(session_ ? session_->current_database
                                                   : ctx.catalog.current_database());
+    }
+    if (lower == "pg_backend_pid") {
+        return types::Value::make_int(session_ ? session_->pg_backend_pid : 1);
+    }
+    if (lower == "pg_is_in_recovery") {
+        return types::Value::make_bool(false);
+    }
+    // PG libpq 客户端(DBX/pgAdmin)常查询服务端地址/端口,SQLTiny 无监听地址的 SQL 表示,
+    // 返回 '127.0.0.1' / 当前端口 / NULL 注释即可满足元数据探测。
+    if (lower == "inet_server_addr") {
+        return types::Value::make_string("127.0.0.1");
+    }
+    if (lower == "inet_server_port") {
+        std::string port = session_ ? core::pg_setting_get(*session_, "server_port") : std::string();
+        return types::Value::make_int(port.empty() ? 0 : std::atoi(port.c_str()));
+    }
+    if (lower == "host" && args.size() == 1) {
+        auto v = eval(*args[0], ctx);
+        if (v.is_null()) return types::Value::make_null();
+        return types::Value::make_string(v.is_string() ? v.v_str : v.to_string());
+    }
+    if (lower == "obj_description" || lower == "col_description" ||
+        lower == "shobj_description") {
+        return types::Value::make_null();
+    }
+    // DBX 库列表/权限探测:SQLTiny 为单用户全权限模型,这些函数返回宽松的"允许"值,
+    // 避免客户端因权限判断失败而反复重试(读列/库树转圈)。
+    if (lower == "has_database_privilege" || lower == "has_table_privilege" ||
+        lower == "has_schema_privilege" || lower == "has_column_privilege" ||
+        lower == "pg_has_role" || lower == "has_function_privilege") {
+        return types::Value::make_bool(true);
+    }
+    if (lower == "pg_database_size" || lower == "pg_total_relation_size" ||
+        lower == "pg_relation_size" || lower == "pg_indexes_size" ||
+        lower == "pg_table_size") {
+        return types::Value::make_int(0);
+    }
+    if (lower == "pg_encoding_to_char") {
+        return types::Value::make_string("UTF8");
+    }
+    if (lower == "pg_get_userbyid") {
+        return types::Value::make_string("root");
+    }
+    // DBX 列元数据探测:to_jsonb(a)->>'attidentity' 等;SQLTiny 无行级 JSON 表示,
+    // to_jsonb/to_json 返回空串占位,->> 取文本返回空串,-> 取 JSON 返回 NULL。
+    if (lower == "to_jsonb" || lower == "to_json" || lower == "row_to_json" ||
+        lower == "json_build_object" || lower == "jsonb_build_object") {
+        return types::Value::make_string("");
+    }
+    if (lower == "__json_text") {
+        return types::Value::make_string("");
+    }
+    if (lower == "__json_val") {
+        return types::Value::make_null();
+    }
+    // SilKit / DBeaver 列元数据探测用到的 PG 系统函数占位实现
+    if (lower == "format_type") {
+        // format_type(atttypid, atttypmod) -> 类型名字符串
+        int64_t oid = 25;
+        if (!args.empty()) {
+            auto v = eval(*args[0], ctx);
+            if (v.is_null()) return types::Value::make_null();
+            v.try_to_int(oid);
+        }
+        const char* name = "text";
+        switch (oid) {
+            case 16:   name = "boolean"; break;
+            case 20:   name = "bigint"; break;
+            case 21:   name = "smallint"; break;
+            case 23:   name = "integer"; break;
+            case 25:   name = "text"; break;
+            case 17:   name = "bytea"; break;
+            case 18:   name = "\"char\""; break;
+            case 1042: name = "character"; break;
+            case 1043: name = "character varying"; break;
+            case 700:  name = "real"; break;
+            case 701:  name = "double precision"; break;
+            case 1700: name = "numeric"; break;
+            case 1082: name = "date"; break;
+            case 1083: name = "time without time zone"; break;
+            case 1114: name = "timestamp without time zone"; break;
+            case 114:  name = "json"; break;
+            default:   name = "text"; break;
+        }
+        return types::Value::make_string(name);
+    }
+    if (lower == "pg_get_expr" || lower == "pg_get_constraintdef" ||
+        lower == "pg_get_indexdef" || lower == "pg_get_viewdef") {
+        return types::Value::make_string("");
+    }
+    if (lower == "any") {
+        // ANY(array) 占位;pg_index 为空表时通常不会被求值
+        return types::Value::make_null();
+    }
+    if (lower == "quote_ident" || lower == "quote_literal" || lower == "text" ||
+        lower == "textcat" || lower == "concat" || lower == "concat_ws") {
+        // PG 标识符/字面量引用与字符串拼接:
+        // DBX 用 pg_catalog.textcat(quote_ident($1), '.' || quote_ident($2)) 拼限定表名。
+        // SQLTiny 标识符无需转义,textcat/concat 用空格无关的直接拼接前两个参数。
+        if (args.empty()) return types::Value::make_null();
+        if (lower == "textcat" || lower == "concat" || lower == "concat_ws") {
+            std::string s;
+            for (auto& a : args) {
+                auto v = eval(*a, ctx);
+                if (v.is_null()) continue;
+                std::string part = v.is_string() ? v.v_str : v.to_string();
+                s += part;
+            }
+            return types::Value::make_string(s);
+        }
+        return eval(*args[0], ctx);
+    }
+    if (lower == "current_setting" && !args.empty()) {
+        auto nv = eval(*args[0], ctx);
+        if (nv.is_null()) return types::Value::make_null();
+        std::string name = nv.is_string() ? nv.v_str : nv.to_string();
+        bool missing_ok = false;
+        if (args.size() >= 2) {
+            auto mv = eval(*args[1], ctx);
+            int64_t iv = 0;
+            missing_ok = mv.try_to_int(iv) ? iv != 0 : to_bool(mv);
+        }
+        bool found = false;
+        std::string val = session_ ? core::pg_setting_get(*session_, name, &found)
+                                   : std::string();
+        if (!found) {
+            if (missing_ok) return types::Value::make_null();
+            raise_error(42704, "42704",
+                        fmt::format("unrecognized configuration parameter \"{}\"", name));
+            return types::Value::make_null();
+        }
+        return types::Value::make_string(val);
+    }
+    if (lower == "set_config" && args.size() >= 2) {
+        auto nv = eval(*args[0], ctx);
+        auto vv = eval(*args[1], ctx);
+        if (nv.is_null() || vv.is_null()) return types::Value::make_null();
+        std::string name = nv.is_string() ? nv.v_str : nv.to_string();
+        std::string val = vv.is_string() ? vv.v_str : vv.to_string();
+        if (session_) core::pg_setting_set(*session_, name, val);
+        return types::Value::make_string(val);
     }
     if (lower == "now" || lower == "current_timestamp") {
         std::time_t t = std::time(nullptr);
@@ -984,8 +1182,11 @@ types::Value Executor::eval_function(
         return types::Value::make_int(session_ ? session_->rowCount() : -1);
     if (lower == "found_rows")
         return types::Value::make_int(session_ ? session_->foundRows() : 0);
-    if (lower == "session_user" || lower == "system_user" || lower == "current_role")
+    if (lower == "session_user" || lower == "system_user" || lower == "current_role") {
+        if (session_ && session_->pg_protocol)
+            return types::Value::make_string(session_->user);
         return types::Value::make_string("root@localhost");
+    }
 
     // ---- 字符串函数 ----
     auto arg_str = [&](size_t i) -> std::string {

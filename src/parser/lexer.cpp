@@ -332,6 +332,13 @@ Token Lexer::next() {
     if (c == '!' && peek_char(1) == '=') { advance(2); return { TokenKind::Ne,   "!=", start_line, start_col }; }
     if (c == ':' && peek_char(1) == '=') { advance(2); return { TokenKind::Assign,":=", start_line, start_col }; }
     if (c == '|' && peek_char(1) == '|') { advance(2); return { TokenKind::DoublePipe, "||", start_line, start_col }; }
+    // PostgreSQL JSON 操作符 ->> / -> (须在单字符 '-' 之前匹配)
+    if (c == '-' && peek_char(1) == '>' && peek_char(2) == '>') {
+        advance(3); return { TokenKind::ArrowText, "->>", start_line, start_col };
+    }
+    if (c == '-' && peek_char(1) == '>') {
+        advance(2); return { TokenKind::Arrow, "->", start_line, start_col };
+    }
 
     // 单字符运算符/标点
     advance();
@@ -495,6 +502,12 @@ Token Lexer::read_quoted_ident(char quote) {
 
 Token Lexer::read_ident_or_keyword() {
     int start_line = line_, start_col = col_;
+    // PostgreSQL E'...' 转义字符串:与 MySQL 单引号字符串同样处理反斜杠转义。
+    // 仅在 E/e 后紧跟单引号时生效,不影响普通标识符。
+    if ((peek_char() == 'E' || peek_char() == 'e') && peek_char(1) == '\'') {
+        advance();               // 跳过 E 前缀
+        return read_string('\'');
+    }
     size_t start = pos_;
     while (!eof()) {
         char c = peek_char();

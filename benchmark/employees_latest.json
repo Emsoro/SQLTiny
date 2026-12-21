@@ -1,6 +1,6 @@
 {
   "meta": {
-    "timestamp": "2026-11-25T00:29:55",
+    "timestamp": "2026-12-21T23:59:48",
     "kind": "employees(MySQL 3306 vs SQLTiny 3307)",
     "python": "3.11.9",
     "mysql": {
@@ -25,8 +25,8 @@
     "mismatch": 0,
     "st_err": 0,
     "other_err": 0,
-    "my_t": 22.0406,
-    "st_t": 12.8077
+    "my_t": 8.8703,
+    "st_t": 13.7169
   },
   "categories": {
     "基础": {
@@ -36,8 +36,8 @@
       "mismatch": 0,
       "st_err": 0,
       "other_err": 0,
-      "my_t": 10.6571,
-      "st_t": 4.3886
+      "my_t": 4.8362,
+      "st_t": 4.5316
     },
     "嵌套": {
       "total": 10,
@@ -46,8 +46,8 @@
       "mismatch": 0,
       "st_err": 0,
       "other_err": 0,
-      "my_t": 2.3657,
-      "st_t": 2.6208
+      "my_t": 0.9032,
+      "st_t": 2.8588
     },
     "WITH": {
       "total": 4,
@@ -56,8 +56,8 @@
       "mismatch": 0,
       "st_err": 0,
       "other_err": 0,
-      "my_t": 1.4663,
-      "st_t": 1.0015
+      "my_t": 0.3968,
+      "st_t": 1.0164
     },
     "复杂": {
       "total": 11,
@@ -66,18 +66,38 @@
       "mismatch": 0,
       "st_err": 0,
       "other_err": 0,
-      "my_t": 7.5515,
-      "st_t": 4.7968
+      "my_t": 2.7341,
+      "st_t": 5.31
     }
   },
   "comparison": {
     "totals": {
-      "mysql_s": 22.0406,
-      "sqltiny_s": 12.8077,
-      "ratio": 0.58,
-      "delta_s": -9.2329
+      "mysql_s": 8.8703,
+      "sqltiny_s": 13.7169,
+      "ratio": 1.55,
+      "delta_s": 4.8467
     },
     "level1_categories": [
+      {
+        "category": "复杂",
+        "accuracy": {
+          "total": 11,
+          "match": 11,
+          "known_diff": 0,
+          "mismatch": 0,
+          "st_err": 0,
+          "other_err": 0
+        },
+        "mysql_total_s": 2.7341,
+        "sqltiny_total_s": 5.31,
+        "mysql_avg_ms": 248.55,
+        "sqltiny_avg_ms": 482.73,
+        "ratio": 1.94,
+        "delta_s": 2.576,
+        "contribution_pct": 53.2,
+        "rank_by_delta": 1,
+        "rank_by_ratio": 3
+      },
       {
         "category": "嵌套",
         "accuracy": {
@@ -88,14 +108,14 @@
           "st_err": 0,
           "other_err": 0
         },
-        "mysql_total_s": 2.3657,
-        "sqltiny_total_s": 2.6208,
-        "mysql_avg_ms": 236.57,
-        "sqltiny_avg_ms": 262.08,
-        "ratio": 1.11,
-        "delta_s": 0.2551,
-        "contribution_pct": 0.0,
-        "rank_by_delta": 1,
+        "mysql_total_s": 0.9032,
+        "sqltiny_total_s": 2.8588,
+        "mysql_avg_ms": 90.32,
+        "sqltiny_avg_ms": 285.88,
+        "ratio": 3.17,
+        "delta_s": 1.9557,
+        "contribution_pct": 40.4,
+        "rank_by_delta": 2,
         "rank_by_ratio": 1
       },
       {
@@ -108,35 +128,15 @@
           "st_err": 0,
           "other_err": 0
         },
-        "mysql_total_s": 1.4663,
-        "sqltiny_total_s": 1.0015,
-        "mysql_avg_ms": 366.56,
-        "sqltiny_avg_ms": 250.37,
-        "ratio": 0.68,
-        "delta_s": -0.4648,
-        "contribution_pct": 0.0,
-        "rank_by_delta": 2,
-        "rank_by_ratio": 2
-      },
-      {
-        "category": "复杂",
-        "accuracy": {
-          "total": 11,
-          "match": 11,
-          "known_diff": 0,
-          "mismatch": 0,
-          "st_err": 0,
-          "other_err": 0
-        },
-        "mysql_total_s": 7.5515,
-        "sqltiny_total_s": 4.7968,
-        "mysql_avg_ms": 686.5,
-        "sqltiny_avg_ms": 436.07,
-        "ratio": 0.64,
-        "delta_s": -2.7547,
-        "contribution_pct": 0.0,
+        "mysql_total_s": 0.3968,
+        "sqltiny_total_s": 1.0164,
+        "mysql_avg_ms": 99.2,
+        "sqltiny_avg_ms": 254.11,
+        "ratio": 2.56,
+        "delta_s": 0.6197,
+        "contribution_pct": 12.8,
         "rank_by_delta": 3,
-        "rank_by_ratio": 3
+        "rank_by_ratio": 2
       },
       {
         "category": "基础",
@@ -148,67 +148,53 @@
           "st_err": 0,
           "other_err": 0
         },
-        "mysql_total_s": 10.6571,
-        "sqltiny_total_s": 4.3886,
-        "mysql_avg_ms": 761.22,
-        "sqltiny_avg_ms": 313.47,
-        "ratio": 0.41,
-        "delta_s": -6.2685,
-        "contribution_pct": 0.0,
+        "mysql_total_s": 4.8362,
+        "sqltiny_total_s": 4.5316,
+        "mysql_avg_ms": 345.45,
+        "sqltiny_avg_ms": 323.69,
+        "ratio": 0.94,
+        "delta_s": -0.3046,
+        "contribution_pct": -6.3,
         "rank_by_delta": 4,
         "rank_by_ratio": 4
       }
     ],
     "level2_queries": [
       {
-        "category": "嵌套",
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager)",
+        "category": "复杂",
+        "query": "SELECT d.dept_name, COUNT(*) AS c, ROUND(AVG(s.salary),2) AS avg_sal FROM departments d JOIN dept_emp de ON d.dept_no=de.dept_no JOIN salaries s ON de.emp_no=s.emp_no GROUP BY d.dept_name HAVING AVG(s.salary) > 60000 ORDER BY avg_sal DESC LIMIT 5",
         "pattern": [
-          "SUBQUERY",
-          "AGG"
+          "JOIN",
+          "AGG",
+          "GROUP_BY",
+          "HAVING"
         ],
         "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.318184,
-        "ratio": null,
-        "delta_s": 0.3182,
-        "delta_pct_of_total": 0.0,
+        "mysql_s": 1.186577,
+        "sqltiny_s": 1.838783,
+        "ratio": 1.55,
+        "delta_s": 0.6522,
+        "delta_pct_of_total": 13.5,
         "rank_by_delta": 1,
-        "rank_by_ratio": 31,
-        "optimization_priority": 13.0
+        "rank_by_ratio": 16,
+        "optimization_priority": 7.0
       },
       {
-        "category": "嵌套",
-        "query": "SELECT emp_no, first_name, last_name FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no='d005') ORDER BY emp_no",
+        "category": "复杂",
+        "query": "SELECT CASE WHEN salary < 50000 THEN '1_low' WHEN salary < 90000 THEN '2_mid' ELSE '3_high' END AS band, COUNT(*) AS c FROM salaries GROUP BY band ORDER BY band",
         "pattern": [
-          "SUBQUERY"
+          "AGG",
+          "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.263093,
-        "ratio": null,
-        "delta_s": 0.2631,
-        "delta_pct_of_total": 0.0,
+        "mysql_s": 0.768265,
+        "sqltiny_s": 1.388453,
+        "ratio": 1.81,
+        "delta_s": 0.6202,
+        "delta_pct_of_total": 12.8,
         "rank_by_delta": 2,
-        "rank_by_ratio": 32,
-        "optimization_priority": 14.0
-      },
-      {
-        "category": "嵌套",
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no IN (SELECT dept_no FROM departments WHERE dept_name='Development'))",
-        "pattern": [
-          "SUBQUERY",
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.250642,
-        "ratio": null,
-        "delta_s": 0.2506,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 3,
-        "rank_by_ratio": 33,
-        "optimization_priority": 15.0
+        "rank_by_ratio": 14,
+        "optimization_priority": 6.8
       },
       {
         "category": "嵌套",
@@ -218,48 +204,33 @@
           "AGG"
         ],
         "result": "MATCH",
-        "mysql_s": 0.482473,
-        "sqltiny_s": 0.720345,
-        "ratio": 1.49,
-        "delta_s": 0.2379,
-        "delta_pct_of_total": 0.0,
+        "mysql_s": 0.170073,
+        "sqltiny_s": 0.744532,
+        "ratio": 4.38,
+        "delta_s": 0.5745,
+        "delta_pct_of_total": 11.9,
+        "rank_by_delta": 3,
+        "rank_by_ratio": 7,
+        "optimization_priority": 4.6
+      },
+      {
+        "category": "WITH",
+        "query": "WITH hs AS (SELECT emp_no, MAX(salary) AS ms FROM salaries GROUP BY emp_no) SELECT COUNT(*) FROM hs WHERE ms > 140000",
+        "pattern": [
+          "SUBQUERY",
+          "CTE",
+          "AGG",
+          "GROUP_BY"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.311088,
+        "sqltiny_s": 0.884782,
+        "ratio": 2.84,
+        "delta_s": 0.5737,
+        "delta_pct_of_total": 11.8,
         "rank_by_delta": 4,
-        "rank_by_ratio": 3,
-        "optimization_priority": 3.6
-      },
-      {
-        "category": "嵌套",
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no NOT IN (SELECT emp_no FROM dept_manager)",
-        "pattern": [
-          "SUBQUERY",
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.116927,
-        "sqltiny_s": 0.285433,
-        "ratio": 2.44,
-        "delta_s": 0.1685,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 5,
-        "rank_by_ratio": 2,
-        "optimization_priority": 3.8
-      },
-      {
-        "category": "嵌套",
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no <= 10050 AND emp_no IN (SELECT emp_no FROM dept_emp WHERE dept_no='d001')",
-        "pattern": [
-          "SUBQUERY",
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.001896,
-        "sqltiny_s": 0.104838,
-        "ratio": 55.29,
-        "delta_s": 0.1029,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 6,
-        "rank_by_ratio": 1,
-        "optimization_priority": 4.0
+        "rank_by_ratio": 12,
+        "optimization_priority": 7.2
       },
       {
         "category": "基础",
@@ -269,32 +240,115 @@
           "AGG"
         ],
         "result": "MATCH",
-        "mysql_s": 0.331661,
-        "sqltiny_s": 0.433692,
-        "ratio": 1.31,
-        "delta_s": 0.102,
-        "delta_pct_of_total": 0.0,
+        "mysql_s": 0.112837,
+        "sqltiny_s": 0.454304,
+        "ratio": 4.03,
+        "delta_s": 0.3415,
+        "delta_pct_of_total": 7.0,
+        "rank_by_delta": 5,
+        "rank_by_ratio": 9,
+        "optimization_priority": 6.6
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT COUNT(*) FROM employees WHERE emp_no NOT IN (SELECT emp_no FROM dept_manager)",
+        "pattern": [
+          "SUBQUERY",
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.043665,
+        "sqltiny_s": 0.380693,
+        "ratio": 8.72,
+        "delta_s": 0.337,
+        "delta_pct_of_total": 7.0,
+        "rank_by_delta": 6,
+        "rank_by_ratio": 4,
+        "optimization_priority": 5.2
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT emp_no, first_name, last_name FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no='d005') ORDER BY emp_no",
+        "pattern": [
+          "SUBQUERY"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.0,
+        "sqltiny_s": 0.319903,
+        "ratio": null,
+        "delta_s": 0.3199,
+        "delta_pct_of_total": 6.6,
         "rank_by_delta": 7,
-        "rank_by_ratio": 5,
-        "optimization_priority": 6.2
+        "rank_by_ratio": 36,
+        "optimization_priority": 18.6
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager)",
+        "pattern": [
+          "SUBQUERY",
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.008236,
+        "sqltiny_s": 0.32353,
+        "ratio": 39.28,
+        "delta_s": 0.3153,
+        "delta_pct_of_total": 6.5,
+        "rank_by_delta": 8,
+        "rank_by_ratio": 3,
+        "optimization_priority": 6.0
+      },
+      {
+        "category": "基础",
+        "query": "SELECT t.title, COUNT(*) FROM employees e JOIN titles t ON e.emp_no=t.emp_no GROUP BY t.title ORDER BY t.title",
+        "pattern": [
+          "JOIN",
+          "AGG",
+          "GROUP_BY"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.592277,
+        "sqltiny_s": 0.890099,
+        "ratio": 1.5,
+        "delta_s": 0.2978,
+        "delta_pct_of_total": 6.1,
+        "rank_by_delta": 9,
+        "rank_by_ratio": 18,
+        "optimization_priority": 12.6
       },
       {
         "category": "复杂",
-        "query": "SELECT 'employees' AS tbl, COUNT(*) AS c FROM employees UNION ALL SELECT 'salaries', COUNT(*) FROM salaries UNION ALL SELECT 'titles', COUNT(*) FROM titles",
+        "query": "SELECT DISTINCT title FROM titles ORDER BY title LIMIT 3 OFFSET 2",
         "pattern": [
-          "SUBQUERY",
-          "AGG",
-          "UNION"
+          "DISTINCT"
         ],
         "result": "MATCH",
-        "mysql_s": 0.197462,
-        "sqltiny_s": 0.285291,
-        "ratio": 1.44,
-        "delta_s": 0.0878,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 8,
-        "rank_by_ratio": 4,
-        "optimization_priority": 6.4
+        "mysql_s": 0.08467,
+        "sqltiny_s": 0.365335,
+        "ratio": 4.31,
+        "delta_s": 0.2807,
+        "delta_pct_of_total": 5.8,
+        "rank_by_delta": 10,
+        "rank_by_ratio": 8,
+        "optimization_priority": 9.2
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no IN (SELECT dept_no FROM departments WHERE dept_name='Development'))",
+        "pattern": [
+          "SUBQUERY",
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.001004,
+        "sqltiny_s": 0.270348,
+        "ratio": 269.27,
+        "delta_s": 0.2693,
+        "delta_pct_of_total": 5.6,
+        "rank_by_delta": 11,
+        "rank_by_ratio": 1,
+        "optimization_priority": 7.0
       },
       {
         "category": "复杂",
@@ -305,30 +359,50 @@
           "HAVING"
         ],
         "result": "MATCH",
-        "mysql_s": 0.265664,
-        "sqltiny_s": 0.331784,
-        "ratio": 1.25,
-        "delta_s": 0.0661,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 9,
-        "rank_by_ratio": 6,
-        "optimization_priority": 7.8
+        "mysql_s": 0.107457,
+        "sqltiny_s": 0.367255,
+        "ratio": 3.42,
+        "delta_s": 0.2598,
+        "delta_pct_of_total": 5.4,
+        "rank_by_delta": 12,
+        "rank_by_ratio": 10,
+        "optimization_priority": 11.2
       },
       {
         "category": "复杂",
-        "query": "SELECT DISTINCT title FROM titles ORDER BY title LIMIT 3 OFFSET 2",
+        "query": "SELECT COUNT(*) FROM employees e LEFT JOIN dept_manager dm ON e.emp_no=dm.emp_no WHERE dm.emp_no IS NULL",
         "pattern": [
-          "DISTINCT"
+          "JOIN",
+          "LEFT_JOIN",
+          "AGG"
         ],
         "result": "MATCH",
-        "mysql_s": 0.288754,
-        "sqltiny_s": 0.336285,
-        "ratio": 1.16,
-        "delta_s": 0.0475,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 10,
-        "rank_by_ratio": 8,
-        "optimization_priority": 9.2
+        "mysql_s": 0.201827,
+        "sqltiny_s": 0.450409,
+        "ratio": 2.23,
+        "delta_s": 0.2486,
+        "delta_pct_of_total": 5.1,
+        "rank_by_delta": 13,
+        "rank_by_ratio": 13,
+        "optimization_priority": 13.0
+      },
+      {
+        "category": "复杂",
+        "query": "SELECT 'employees' AS tbl, COUNT(*) AS c FROM employees UNION ALL SELECT 'salaries', COUNT(*) FROM salaries UNION ALL SELECT 'titles', COUNT(*) FROM titles",
+        "pattern": [
+          "SUBQUERY",
+          "AGG",
+          "UNION"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.060988,
+        "sqltiny_s": 0.302227,
+        "ratio": 4.96,
+        "delta_s": 0.2412,
+        "delta_pct_of_total": 5.0,
+        "rank_by_delta": 14,
+        "rank_by_ratio": 5,
+        "optimization_priority": 10.4
       },
       {
         "category": "复杂",
@@ -338,215 +412,99 @@
           "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 0.184389,
-        "sqltiny_s": 0.216841,
-        "ratio": 1.18,
-        "delta_s": 0.0325,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 11,
-        "rank_by_ratio": 7,
-        "optimization_priority": 9.4
+        "mysql_s": 0.079803,
+        "sqltiny_s": 0.255078,
+        "ratio": 3.2,
+        "delta_s": 0.1753,
+        "delta_pct_of_total": 3.6,
+        "rank_by_delta": 15,
+        "rank_by_ratio": 11,
+        "optimization_priority": 13.4
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT COUNT(*) FROM employees WHERE emp_no <= 10050 AND emp_no IN (SELECT emp_no FROM dept_emp WHERE dept_no='d001')",
+        "pattern": [
+          "SUBQUERY",
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.001628,
+        "sqltiny_s": 0.109102,
+        "ratio": 67.02,
+        "delta_s": 0.1075,
+        "delta_pct_of_total": 2.2,
+        "rank_by_delta": 16,
+        "rank_by_ratio": 2,
+        "optimization_priority": 10.4
       },
       {
         "category": "复杂",
-        "query": "SELECT emp_no, from_date, salary, ROW_NUMBER() OVER (PARTITION BY emp_no ORDER BY from_date DESC) AS rn FROM salaries WHERE emp_no <= 10010 ORDER BY emp_no, rn",
+        "query": "SELECT COUNT(*) FROM salaries WHERE salary BETWEEN 60000 AND 70000",
         "pattern": [
-          "WINDOW"
+          "AGG",
+          "BETWEEN"
         ],
         "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.001377,
-        "ratio": null,
-        "delta_s": 0.0014,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 12,
-        "rank_by_ratio": 39,
-        "optimization_priority": 22.8
+        "mysql_s": 0.238335,
+        "sqltiny_s": 0.340452,
+        "ratio": 1.43,
+        "delta_s": 0.1021,
+        "delta_pct_of_total": 2.1,
+        "rank_by_delta": 17,
+        "rank_by_ratio": 19,
+        "optimization_priority": 17.8
       },
       {
-        "category": "基础",
-        "query": "SELECT e.first_name, e.last_name, s.salary, s.from_date FROM employees e JOIN salaries s ON e.emp_no=s.emp_no WHERE e.emp_no=10001 ORDER BY s.from_date",
+        "category": "嵌套",
+        "query": "SELECT COUNT(*) FROM salaries WHERE salary > (SELECT AVG(salary) FROM salaries)",
         "pattern": [
-          "JOIN"
+          "SUBQUERY",
+          "AGG"
         ],
         "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.000773,
-        "ratio": null,
-        "delta_s": 0.0008,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 13,
-        "rank_by_ratio": 30,
-        "optimization_priority": 19.8
-      },
-      {
-        "category": "基础",
-        "query": "SELECT * FROM employees WHERE emp_no=10001",
-        "pattern": [
-          "SCAN"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.0,
-        "ratio": null,
-        "delta_s": 0.0,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 14,
-        "rank_by_ratio": 29,
+        "mysql_s": 0.568247,
+        "sqltiny_s": 0.64105,
+        "ratio": 1.13,
+        "delta_s": 0.0728,
+        "delta_pct_of_total": 1.5,
+        "rank_by_delta": 18,
+        "rank_by_ratio": 23,
         "optimization_priority": 20.0
       },
       {
-        "category": "嵌套",
-        "query": "SELECT e.emp_no, e.first_name, (SELECT MAX(s.salary) FROM salaries s WHERE s.emp_no=e.emp_no) AS max_sal FROM employees e WHERE e.emp_no <= 10010 ORDER BY e.emp_no",
+        "category": "基础",
+        "query": "SELECT COUNT(*) FROM salaries WHERE salary > 100000",
         "pattern": [
-          "SUBQUERY",
           "AGG"
         ],
         "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.0,
-        "ratio": null,
-        "delta_s": 0.0,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 15,
-        "rank_by_ratio": 34,
-        "optimization_priority": 22.6
-      },
-      {
-        "category": "嵌套",
-        "query": "SELECT e.emp_no FROM employees e WHERE e.emp_no <= 10050 AND e.emp_no IN (SELECT de.emp_no FROM dept_emp de WHERE de.emp_no=e.emp_no AND de.dept_no='d005') ORDER BY e.emp_no",
-        "pattern": [
-          "SUBQUERY"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.0,
-        "ratio": null,
-        "delta_s": 0.0,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 16,
-        "rank_by_ratio": 35,
-        "optimization_priority": 23.6
-      },
-      {
-        "category": "WITH",
-        "query": "WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < 100) SELECT COUNT(*) AS c, SUM(n) AS s FROM seq",
-        "pattern": [
-          "SUBQUERY",
-          "CTE",
-          "AGG",
-          "UNION"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.0,
-        "ratio": null,
-        "delta_s": 0.0,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 17,
-        "rank_by_ratio": 36,
-        "optimization_priority": 24.6
-      },
-      {
-        "category": "复杂",
-        "query": "SELECT a.emp_no, a.dept_no AS d1, b.dept_no AS d2 FROM dept_emp a JOIN dept_emp b ON a.emp_no=b.emp_no AND a.dept_no < b.dept_no WHERE a.emp_no <= 10100 ORDER BY a.emp_no LIMIT 20",
-        "pattern": [
-          "JOIN"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.0,
-        "ratio": null,
-        "delta_s": 0.0,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 18,
-        "rank_by_ratio": 38,
-        "optimization_priority": 26.0
-      },
-      {
-        "category": "复杂",
-        "query": "SELECT dept_no FROM departments WHERE dept_no <= 'd004' UNION SELECT dept_no FROM departments WHERE dept_no >= 'd006' ORDER BY dept_no",
-        "pattern": [
-          "SUBQUERY",
-          "UNION"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.000386,
-        "sqltiny_s": 0.0,
-        "ratio": 0.0,
-        "delta_s": -0.0004,
-        "delta_pct_of_total": 0.0,
+        "mysql_s": 0.199021,
+        "sqltiny_s": 0.258916,
+        "ratio": 1.3,
+        "delta_s": 0.0599,
+        "delta_pct_of_total": 1.2,
         "rank_by_delta": 19,
-        "rank_by_ratio": 37,
-        "optimization_priority": 26.2
+        "rank_by_ratio": 20,
+        "optimization_priority": 19.4
       },
       {
         "category": "基础",
-        "query": "SELECT COUNT(*) FROM employees",
-        "pattern": [
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.032292,
-        "sqltiny_s": 0.022068,
-        "ratio": 0.68,
-        "delta_s": -0.0102,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 20,
-        "rank_by_ratio": 11,
-        "optimization_priority": 16.4
-      },
-      {
-        "category": "基础",
-        "query": "SELECT MIN(hire_date), MAX(hire_date) FROM employees",
-        "pattern": [
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.067219,
-        "sqltiny_s": 0.034109,
-        "ratio": 0.51,
-        "delta_s": -0.0331,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 21,
-        "rank_by_ratio": 16,
-        "optimization_priority": 19.0
-      },
-      {
-        "category": "WITH",
-        "query": "WITH a AS (SELECT dept_no, COUNT(*) AS c FROM dept_emp GROUP BY dept_no), b AS (SELECT dept_no, dept_name FROM departments) SELECT b.dept_name, a.c FROM a JOIN b ON a.dept_no=b.dept_no ORDER BY b.dept_name",
+        "query": "SELECT dept_name, COUNT(*) AS c FROM departments d JOIN dept_emp de ON d.dept_no=de.dept_no GROUP BY d.dept_name ORDER BY d.dept_name",
         "pattern": [
           "JOIN",
-          "SUBQUERY",
-          "CTE",
           "AGG",
           "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 0.099355,
-        "sqltiny_s": 0.058071,
-        "ratio": 0.58,
-        "delta_s": -0.0413,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 22,
-        "rank_by_ratio": 13,
-        "optimization_priority": 18.4
-      },
-      {
-        "category": "基础",
-        "query": "SELECT COUNT(*) FROM employees WHERE first_name='Parto'",
-        "pattern": [
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.082676,
-        "sqltiny_s": 0.036423,
-        "ratio": 0.44,
-        "delta_s": -0.0463,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 23,
-        "rank_by_ratio": 19,
-        "optimization_priority": 21.4
+        "mysql_s": 0.140784,
+        "sqltiny_s": 0.181957,
+        "ratio": 1.29,
+        "delta_s": 0.0412,
+        "delta_pct_of_total": 0.9,
+        "rank_by_delta": 20,
+        "rank_by_ratio": 21,
+        "optimization_priority": 20.4
       },
       {
         "category": "WITH",
@@ -559,14 +517,232 @@
           "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 0.133965,
-        "sqltiny_s": 0.052216,
-        "ratio": 0.39,
-        "delta_s": -0.0817,
-        "delta_pct_of_total": 0.0,
+        "mysql_s": 0.036924,
+        "sqltiny_s": 0.061152,
+        "ratio": 1.66,
+        "delta_s": 0.0242,
+        "delta_pct_of_total": 0.5,
+        "rank_by_delta": 21,
+        "rank_by_ratio": 15,
+        "optimization_priority": 18.6
+      },
+      {
+        "category": "WITH",
+        "query": "WITH a AS (SELECT dept_no, COUNT(*) AS c FROM dept_emp GROUP BY dept_no), b AS (SELECT dept_no, dept_name FROM departments) SELECT b.dept_name, a.c FROM a JOIN b ON a.dept_no=b.dept_no ORDER BY b.dept_name",
+        "pattern": [
+          "JOIN",
+          "SUBQUERY",
+          "CTE",
+          "AGG",
+          "GROUP_BY"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.046749,
+        "sqltiny_s": 0.070509,
+        "ratio": 1.51,
+        "delta_s": 0.0238,
+        "delta_pct_of_total": 0.5,
+        "rank_by_delta": 22,
+        "rank_by_ratio": 17,
+        "optimization_priority": 20.0
+      },
+      {
+        "category": "基础",
+        "query": "SELECT COUNT(*) FROM employees",
+        "pattern": [
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.00501,
+        "sqltiny_s": 0.02219,
+        "ratio": 4.43,
+        "delta_s": 0.0172,
+        "delta_pct_of_total": 0.4,
+        "rank_by_delta": 23,
+        "rank_by_ratio": 6,
+        "optimization_priority": 16.2
+      },
+      {
+        "category": "基础",
+        "query": "SELECT COUNT(*) FROM employees WHERE first_name='Parto'",
+        "pattern": [
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.029504,
+        "sqltiny_s": 0.037548,
+        "ratio": 1.27,
+        "delta_s": 0.008,
+        "delta_pct_of_total": 0.2,
         "rank_by_delta": 24,
         "rank_by_ratio": 22,
         "optimization_priority": 23.2
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT e.emp_no, e.first_name, (SELECT MAX(s.salary) FROM salaries s WHERE s.emp_no=e.emp_no) AS max_sal FROM employees e WHERE e.emp_no <= 10010 ORDER BY e.emp_no",
+        "pattern": [
+          "SUBQUERY",
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.001511,
+        "sqltiny_s": 0.000973,
+        "ratio": 0.64,
+        "delta_s": -0.0005,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 25,
+        "rank_by_ratio": 28,
+        "optimization_priority": 26.2
+      },
+      {
+        "category": "基础",
+        "query": "SELECT e.first_name, e.last_name, s.salary, s.from_date FROM employees e JOIN salaries s ON e.emp_no=s.emp_no WHERE e.emp_no=10001 ORDER BY s.from_date",
+        "pattern": [
+          "JOIN"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.000835,
+        "sqltiny_s": 0.0,
+        "ratio": 0.0,
+        "delta_s": -0.0008,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 26,
+        "rank_by_ratio": 35,
+        "optimization_priority": 29.6
+      },
+      {
+        "category": "基础",
+        "query": "SELECT * FROM employees WHERE emp_no=10001",
+        "pattern": [
+          "SCAN"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.000903,
+        "sqltiny_s": 0.0,
+        "ratio": 0.0,
+        "delta_s": -0.0009,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 27,
+        "rank_by_ratio": 34,
+        "optimization_priority": 29.8
+      },
+      {
+        "category": "复杂",
+        "query": "SELECT a.emp_no, a.dept_no AS d1, b.dept_no AS d2 FROM dept_emp a JOIN dept_emp b ON a.emp_no=b.emp_no AND a.dept_no < b.dept_no WHERE a.emp_no <= 10100 ORDER BY a.emp_no LIMIT 20",
+        "pattern": [
+          "JOIN"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.001997,
+        "sqltiny_s": 0.001005,
+        "ratio": 0.5,
+        "delta_s": -0.001,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 28,
+        "rank_by_ratio": 30,
+        "optimization_priority": 28.8
+      },
+      {
+        "category": "复杂",
+        "query": "SELECT emp_no, from_date, salary, ROW_NUMBER() OVER (PARTITION BY emp_no ORDER BY from_date DESC) AS rn FROM salaries WHERE emp_no <= 10010 ORDER BY emp_no, rn",
+        "pattern": [
+          "WINDOW"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.002028,
+        "sqltiny_s": 0.001018,
+        "ratio": 0.5,
+        "delta_s": -0.001,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 29,
+        "rank_by_ratio": 31,
+        "optimization_priority": 29.8
+      },
+      {
+        "category": "嵌套",
+        "query": "SELECT e.emp_no FROM employees e WHERE e.emp_no <= 10050 AND e.emp_no IN (SELECT de.emp_no FROM dept_emp de WHERE de.emp_no=e.emp_no AND de.dept_no='d005') ORDER BY e.emp_no",
+        "pattern": [
+          "SUBQUERY"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.002001,
+        "sqltiny_s": 0.0,
+        "ratio": 0.0,
+        "delta_s": -0.002,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 30,
+        "rank_by_ratio": 37,
+        "optimization_priority": 32.8
+      },
+      {
+        "category": "WITH",
+        "query": "WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < 100) SELECT COUNT(*) AS c, SUM(n) AS s FROM seq",
+        "pattern": [
+          "SUBQUERY",
+          "CTE",
+          "AGG",
+          "UNION"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.002028,
+        "sqltiny_s": 0.0,
+        "ratio": 0.0,
+        "delta_s": -0.002,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 31,
+        "rank_by_ratio": 38,
+        "optimization_priority": 33.8
+      },
+      {
+        "category": "复杂",
+        "query": "SELECT dept_no FROM departments WHERE dept_no <= 'd004' UNION SELECT dept_no FROM departments WHERE dept_no >= 'd006' ORDER BY dept_no",
+        "pattern": [
+          "SUBQUERY",
+          "UNION"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.002105,
+        "sqltiny_s": 0.0,
+        "ratio": 0.0,
+        "delta_s": -0.0021,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 32,
+        "rank_by_ratio": 39,
+        "optimization_priority": 34.8
+      },
+      {
+        "category": "基础",
+        "query": "SELECT MIN(hire_date), MAX(hire_date) FROM employees",
+        "pattern": [
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.050937,
+        "sqltiny_s": 0.036829,
+        "ratio": 0.72,
+        "delta_s": -0.0141,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 33,
+        "rank_by_ratio": 27,
+        "optimization_priority": 30.6
+      },
+      {
+        "category": "基础",
+        "query": "SELECT gender, COUNT(*) FROM employees GROUP BY gender ORDER BY gender",
+        "pattern": [
+          "AGG",
+          "GROUP_BY"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.069699,
+        "sqltiny_s": 0.055139,
+        "ratio": 0.79,
+        "delta_s": -0.0146,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 34,
+        "rank_by_ratio": 25,
+        "optimization_priority": 30.4
       },
       {
         "category": "嵌套",
@@ -577,102 +753,30 @@
           "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 0.132156,
-        "sqltiny_s": 0.043422,
-        "ratio": 0.33,
-        "delta_s": -0.0887,
+        "mysql_s": 0.106818,
+        "sqltiny_s": 0.068715,
+        "ratio": 0.64,
+        "delta_s": -0.0381,
         "delta_pct_of_total": 0.0,
-        "rank_by_delta": 25,
+        "rank_by_delta": 35,
+        "rank_by_ratio": 29,
+        "optimization_priority": 32.6
+      },
+      {
+        "category": "基础",
+        "query": "SELECT SUM(salary) FROM salaries",
+        "pattern": [
+          "AGG"
+        ],
+        "result": "MATCH",
+        "mysql_s": 0.516219,
+        "sqltiny_s": 0.466002,
+        "ratio": 0.9,
+        "delta_s": -0.0502,
+        "delta_pct_of_total": 0.0,
+        "rank_by_delta": 36,
         "rank_by_ratio": 24,
-        "optimization_priority": 24.6
-      },
-      {
-        "category": "复杂",
-        "query": "SELECT COUNT(*) FROM employees e LEFT JOIN dept_manager dm ON e.emp_no=dm.emp_no WHERE dm.emp_no IS NULL",
-        "pattern": [
-          "JOIN",
-          "LEFT_JOIN",
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.498257,
-        "sqltiny_s": 0.406936,
-        "ratio": 0.82,
-        "delta_s": -0.0913,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 26,
-        "rank_by_ratio": 9,
-        "optimization_priority": 19.2
-      },
-      {
-        "category": "基础",
-        "query": "SELECT dept_name, COUNT(*) AS c FROM departments d JOIN dept_emp de ON d.dept_no=de.dept_no GROUP BY d.dept_name ORDER BY d.dept_name",
-        "pattern": [
-          "JOIN",
-          "AGG",
-          "GROUP_BY"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.24938,
-        "sqltiny_s": 0.151637,
-        "ratio": 0.61,
-        "delta_s": -0.0977,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 27,
-        "rank_by_ratio": 12,
-        "optimization_priority": 21.0
-      },
-      {
-        "category": "基础",
-        "query": "SELECT gender, COUNT(*) FROM employees GROUP BY gender ORDER BY gender",
-        "pattern": [
-          "AGG",
-          "GROUP_BY"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.180523,
-        "sqltiny_s": 0.051129,
-        "ratio": 0.28,
-        "delta_s": -0.1294,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 28,
-        "rank_by_ratio": 26,
-        "optimization_priority": 27.2
-      },
-      {
-        "category": "基础",
-        "query": "SELECT COUNT(*) FROM salaries WHERE salary > 100000",
-        "pattern": [
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.616642,
-        "sqltiny_s": 0.299539,
-        "ratio": 0.49,
-        "delta_s": -0.3171,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 29,
-        "rank_by_ratio": 17,
-        "optimization_priority": 24.2
-      },
-      {
-        "category": "WITH",
-        "query": "WITH hs AS (SELECT emp_no, MAX(salary) AS ms FROM salaries GROUP BY emp_no) SELECT COUNT(*) FROM hs WHERE ms > 140000",
-        "pattern": [
-          "SUBQUERY",
-          "CTE",
-          "AGG",
-          "GROUP_BY"
-        ],
-        "result": "MATCH",
-        "mysql_s": 1.232937,
-        "sqltiny_s": 0.891211,
-        "ratio": 0.72,
-        "delta_s": -0.3417,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 30,
-        "rank_by_ratio": 10,
-        "optimization_priority": 22.0
+        "optimization_priority": 31.2
       },
       {
         "category": "基础",
@@ -682,31 +786,14 @@
           "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 0.499505,
-        "sqltiny_s": 0.094447,
-        "ratio": 0.19,
-        "delta_s": -0.4051,
+        "mysql_s": 0.207138,
+        "sqltiny_s": 0.086895,
+        "ratio": 0.42,
+        "delta_s": -0.1202,
         "delta_pct_of_total": 0.0,
-        "rank_by_delta": 31,
-        "rank_by_ratio": 28,
-        "optimization_priority": 29.8
-      },
-      {
-        "category": "复杂",
-        "query": "SELECT COUNT(*) FROM salaries WHERE salary BETWEEN 60000 AND 70000",
-        "pattern": [
-          "AGG",
-          "BETWEEN"
-        ],
-        "result": "MATCH",
-        "mysql_s": 0.732545,
-        "sqltiny_s": 0.316482,
-        "ratio": 0.43,
-        "delta_s": -0.4161,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 32,
-        "rank_by_ratio": 20,
-        "optimization_priority": 27.2
+        "rank_by_delta": 37,
+        "rank_by_ratio": 33,
+        "optimization_priority": 35.4
       },
       {
         "category": "基础",
@@ -715,101 +802,14 @@
           "AGG"
         ],
         "result": "MATCH",
-        "mysql_s": 0.927449,
-        "sqltiny_s": 0.295307,
-        "ratio": 0.32,
-        "delta_s": -0.6321,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 33,
-        "rank_by_ratio": 25,
-        "optimization_priority": 29.8
-      },
-      {
-        "category": "基础",
-        "query": "SELECT SUM(salary) FROM salaries",
-        "pattern": [
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 1.033186,
-        "sqltiny_s": 0.283541,
-        "ratio": 0.27,
-        "delta_s": -0.7496,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 34,
-        "rank_by_ratio": 27,
-        "optimization_priority": 31.2
-      },
-      {
-        "category": "基础",
-        "query": "SELECT t.title, COUNT(*) FROM employees e JOIN titles t ON e.emp_no=t.emp_no GROUP BY t.title ORDER BY t.title",
-        "pattern": [
-          "JOIN",
-          "AGG",
-          "GROUP_BY"
-        ],
-        "result": "MATCH",
-        "mysql_s": 1.652882,
-        "sqltiny_s": 0.816989,
-        "ratio": 0.49,
-        "delta_s": -0.8359,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 35,
-        "rank_by_ratio": 18,
-        "optimization_priority": 28.2
-      },
-      {
-        "category": "复杂",
-        "query": "SELECT CASE WHEN salary < 50000 THEN '1_low' WHEN salary < 90000 THEN '2_mid' ELSE '3_high' END AS band, COUNT(*) AS c FROM salaries GROUP BY band ORDER BY band",
-        "pattern": [
-          "AGG",
-          "GROUP_BY"
-        ],
-        "result": "MATCH",
-        "mysql_s": 1.983473,
-        "sqltiny_s": 1.117522,
-        "ratio": 0.56,
-        "delta_s": -0.866,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 36,
-        "rank_by_ratio": 14,
-        "optimization_priority": 27.2
-      },
-      {
-        "category": "嵌套",
-        "query": "SELECT COUNT(*) FROM salaries WHERE salary > (SELECT AVG(salary) FROM salaries)",
-        "pattern": [
-          "SUBQUERY",
-          "AGG"
-        ],
-        "result": "MATCH",
-        "mysql_s": 1.632233,
-        "sqltiny_s": 0.634817,
-        "ratio": 0.39,
-        "delta_s": -0.9974,
-        "delta_pct_of_total": 0.0,
-        "rank_by_delta": 37,
-        "rank_by_ratio": 21,
-        "optimization_priority": 30.6
-      },
-      {
-        "category": "复杂",
-        "query": "SELECT d.dept_name, COUNT(*) AS c, ROUND(AVG(s.salary),2) AS avg_sal FROM departments d JOIN dept_emp de ON d.dept_no=de.dept_no JOIN salaries s ON de.emp_no=s.emp_no GROUP BY d.dept_name HAVING AVG(s.salary) > 60000 ORDER BY avg_sal DESC LIMIT 5",
-        "pattern": [
-          "JOIN",
-          "AGG",
-          "GROUP_BY",
-          "HAVING"
-        ],
-        "result": "MATCH",
-        "mysql_s": 3.400563,
-        "sqltiny_s": 1.784258,
-        "ratio": 0.52,
-        "delta_s": -1.6163,
+        "mysql_s": 0.62326,
+        "sqltiny_s": 0.296478,
+        "ratio": 0.48,
+        "delta_s": -0.3268,
         "delta_pct_of_total": 0.0,
         "rank_by_delta": 38,
-        "rank_by_ratio": 15,
-        "optimization_priority": 28.8
+        "rank_by_ratio": 32,
+        "optimization_priority": 35.6
       },
       {
         "category": "基础",
@@ -820,43 +820,46 @@
           "GROUP_BY"
         ],
         "result": "MATCH",
-        "mysql_s": 4.983706,
-        "sqltiny_s": 1.86899,
-        "ratio": 0.38,
-        "delta_s": -3.1147,
+        "mysql_s": 2.287812,
+        "sqltiny_s": 1.745253,
+        "ratio": 0.76,
+        "delta_s": -0.5426,
         "delta_pct_of_total": 0.0,
         "rank_by_delta": 39,
-        "rank_by_ratio": 23,
-        "optimization_priority": 32.6
+        "rank_by_ratio": 26,
+        "optimization_priority": 33.8
       }
     ],
     "top_bottlenecks": [
       {
         "rank": 1,
-        "category": "嵌套",
+        "category": "复杂",
         "pattern": [
-          "SUBQUERY",
-          "AGG"
+          "JOIN",
+          "AGG",
+          "GROUP_BY",
+          "HAVING"
         ],
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager)",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.318184,
-        "ratio": null,
-        "delta_s": 0.3182,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT d.dept_name, COUNT(*) AS c, ROUND(AVG(s.salary),2) AS avg_sal FROM departments d JOIN dept_emp de ON d.dept_no=de.dept_no JOIN salaries s ON de.emp_no=s.emp_no GROUP BY d.dept_name HAVING AVG(s.salary) > 60000 ORDER BY avg_sal DESC LIMIT 5",
+        "mysql_s": 1.186577,
+        "sqltiny_s": 1.838783,
+        "ratio": 1.55,
+        "delta_s": 0.6522,
+        "delta_pct_of_total": 13.5
       },
       {
         "rank": 2,
-        "category": "嵌套",
+        "category": "复杂",
         "pattern": [
-          "SUBQUERY"
+          "AGG",
+          "GROUP_BY"
         ],
-        "query": "SELECT emp_no, first_name, last_name FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no='d005') ORDER BY emp_no",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.263093,
-        "ratio": null,
-        "delta_s": 0.2631,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT CASE WHEN salary < 50000 THEN '1_low' WHEN salary < 90000 THEN '2_mid' ELSE '3_high' END AS band, COUNT(*) AS c FROM salaries GROUP BY band ORDER BY band",
+        "mysql_s": 0.768265,
+        "sqltiny_s": 1.388453,
+        "ratio": 1.81,
+        "delta_s": 0.6202,
+        "delta_pct_of_total": 12.8
       },
       {
         "rank": 3,
@@ -865,40 +868,42 @@
           "SUBQUERY",
           "AGG"
         ],
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no IN (SELECT dept_no FROM departments WHERE dept_name='Development'))",
-        "mysql_s": 0.0,
-        "sqltiny_s": 0.250642,
-        "ratio": null,
-        "delta_s": 0.2506,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT COUNT(*) FROM employees e WHERE EXISTS (SELECT 1 FROM titles t WHERE t.emp_no=e.emp_no AND t.title='Senior Engineer')",
+        "mysql_s": 0.170073,
+        "sqltiny_s": 0.744532,
+        "ratio": 4.38,
+        "delta_s": 0.5745,
+        "delta_pct_of_total": 11.9
       },
       {
         "rank": 4,
-        "category": "嵌套",
+        "category": "WITH",
         "pattern": [
           "SUBQUERY",
-          "AGG"
+          "CTE",
+          "AGG",
+          "GROUP_BY"
         ],
-        "query": "SELECT COUNT(*) FROM employees e WHERE EXISTS (SELECT 1 FROM titles t WHERE t.emp_no=e.emp_no AND t.title='Senior Engineer')",
-        "mysql_s": 0.482473,
-        "sqltiny_s": 0.720345,
-        "ratio": 1.49,
-        "delta_s": 0.2379,
-        "delta_pct_of_total": 0.0
+        "query": "WITH hs AS (SELECT emp_no, MAX(salary) AS ms FROM salaries GROUP BY emp_no) SELECT COUNT(*) FROM hs WHERE ms > 140000",
+        "mysql_s": 0.311088,
+        "sqltiny_s": 0.884782,
+        "ratio": 2.84,
+        "delta_s": 0.5737,
+        "delta_pct_of_total": 11.8
       },
       {
         "rank": 5,
-        "category": "嵌套",
+        "category": "基础",
         "pattern": [
-          "SUBQUERY",
+          "JOIN",
           "AGG"
         ],
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no NOT IN (SELECT emp_no FROM dept_manager)",
-        "mysql_s": 0.116927,
-        "sqltiny_s": 0.285433,
-        "ratio": 2.44,
-        "delta_s": 0.1685,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT COUNT(*) FROM employees e JOIN dept_emp de ON e.emp_no=de.emp_no JOIN departments d ON de.dept_no=d.dept_no WHERE d.dept_name='Development'",
+        "mysql_s": 0.112837,
+        "sqltiny_s": 0.454304,
+        "ratio": 4.03,
+        "delta_s": 0.3415,
+        "delta_pct_of_total": 7.0
       },
       {
         "rank": 6,
@@ -907,56 +912,54 @@
           "SUBQUERY",
           "AGG"
         ],
-        "query": "SELECT COUNT(*) FROM employees WHERE emp_no <= 10050 AND emp_no IN (SELECT emp_no FROM dept_emp WHERE dept_no='d001')",
-        "mysql_s": 0.001896,
-        "sqltiny_s": 0.104838,
-        "ratio": 55.29,
-        "delta_s": 0.1029,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT COUNT(*) FROM employees WHERE emp_no NOT IN (SELECT emp_no FROM dept_manager)",
+        "mysql_s": 0.043665,
+        "sqltiny_s": 0.380693,
+        "ratio": 8.72,
+        "delta_s": 0.337,
+        "delta_pct_of_total": 7.0
       },
       {
         "rank": 7,
-        "category": "基础",
+        "category": "嵌套",
         "pattern": [
-          "JOIN",
-          "AGG"
+          "SUBQUERY"
         ],
-        "query": "SELECT COUNT(*) FROM employees e JOIN dept_emp de ON e.emp_no=de.emp_no JOIN departments d ON de.dept_no=d.dept_no WHERE d.dept_name='Development'",
-        "mysql_s": 0.331661,
-        "sqltiny_s": 0.433692,
-        "ratio": 1.31,
-        "delta_s": 0.102,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT emp_no, first_name, last_name FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager WHERE dept_no='d005') ORDER BY emp_no",
+        "mysql_s": 0.0,
+        "sqltiny_s": 0.319903,
+        "ratio": null,
+        "delta_s": 0.3199,
+        "delta_pct_of_total": 6.6
       },
       {
         "rank": 8,
-        "category": "复杂",
+        "category": "嵌套",
         "pattern": [
           "SUBQUERY",
-          "AGG",
-          "UNION"
+          "AGG"
         ],
-        "query": "SELECT 'employees' AS tbl, COUNT(*) AS c FROM employees UNION ALL SELECT 'salaries', COUNT(*) FROM salaries UNION ALL SELECT 'titles', COUNT(*) FROM titles",
-        "mysql_s": 0.197462,
-        "sqltiny_s": 0.285291,
-        "ratio": 1.44,
-        "delta_s": 0.0878,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT COUNT(*) FROM employees WHERE emp_no IN (SELECT emp_no FROM dept_manager)",
+        "mysql_s": 0.008236,
+        "sqltiny_s": 0.32353,
+        "ratio": 39.28,
+        "delta_s": 0.3153,
+        "delta_pct_of_total": 6.5
       },
       {
         "rank": 9,
-        "category": "复杂",
+        "category": "基础",
         "pattern": [
+          "JOIN",
           "AGG",
-          "GROUP_BY",
-          "HAVING"
+          "GROUP_BY"
         ],
-        "query": "SELECT de.dept_no, COUNT(DISTINCT de.emp_no) AS c FROM dept_emp de GROUP BY de.dept_no HAVING COUNT(DISTINCT de.emp_no) > 20000 ORDER BY de.dept_no",
-        "mysql_s": 0.265664,
-        "sqltiny_s": 0.331784,
-        "ratio": 1.25,
-        "delta_s": 0.0661,
-        "delta_pct_of_total": 0.0
+        "query": "SELECT t.title, COUNT(*) FROM employees e JOIN titles t ON e.emp_no=t.emp_no GROUP BY t.title ORDER BY t.title",
+        "mysql_s": 0.592277,
+        "sqltiny_s": 0.890099,
+        "ratio": 1.5,
+        "delta_s": 0.2978,
+        "delta_pct_of_total": 6.1
       },
       {
         "rank": 10,
@@ -965,11 +968,11 @@
           "DISTINCT"
         ],
         "query": "SELECT DISTINCT title FROM titles ORDER BY title LIMIT 3 OFFSET 2",
-        "mysql_s": 0.288754,
-        "sqltiny_s": 0.336285,
-        "ratio": 1.16,
-        "delta_s": 0.0475,
-        "delta_pct_of_total": 0.0
+        "mysql_s": 0.08467,
+        "sqltiny_s": 0.365335,
+        "ratio": 4.31,
+        "delta_s": 0.2807,
+        "delta_pct_of_total": 5.8
       }
     ]
   },
@@ -984,13 +987,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.032292,
-      "sqltiny_s": 0.022068,
+      "mysql_s": 0.00501,
+      "sqltiny_s": 0.02219,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0102,
-      "ratio": 0.68,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.0172,
+      "ratio": 4.43,
+      "delta_pct_of_total": 0.4
     },
     {
       "category": "基础",
@@ -1003,12 +1006,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.180523,
-      "sqltiny_s": 0.051129,
+      "mysql_s": 0.069699,
+      "sqltiny_s": 0.055139,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.1294,
-      "ratio": 0.28,
+      "delta_s": -0.0146,
+      "ratio": 0.79,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1021,12 +1024,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
+      "mysql_s": 0.000903,
       "sqltiny_s": 0.0,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0,
-      "ratio": null,
+      "delta_s": -0.0009,
+      "ratio": 0.0,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1039,13 +1042,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.082676,
-      "sqltiny_s": 0.036423,
+      "mysql_s": 0.029504,
+      "sqltiny_s": 0.037548,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0463,
-      "ratio": 0.44,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.008,
+      "ratio": 1.27,
+      "delta_pct_of_total": 0.2
     },
     {
       "category": "基础",
@@ -1059,13 +1062,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.24938,
-      "sqltiny_s": 0.151637,
+      "mysql_s": 0.140784,
+      "sqltiny_s": 0.181957,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0977,
-      "ratio": 0.61,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.0412,
+      "ratio": 1.29,
+      "delta_pct_of_total": 0.9
     },
     {
       "category": "基础",
@@ -1077,12 +1080,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 1.033186,
-      "sqltiny_s": 0.283541,
+      "mysql_s": 0.516219,
+      "sqltiny_s": 0.466002,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.7496,
-      "ratio": 0.27,
+      "delta_s": -0.0502,
+      "ratio": 0.9,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1095,13 +1098,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.616642,
-      "sqltiny_s": 0.299539,
+      "mysql_s": 0.199021,
+      "sqltiny_s": 0.258916,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.3171,
-      "ratio": 0.49,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.0599,
+      "ratio": 1.3,
+      "delta_pct_of_total": 1.2
     },
     {
       "category": "基础",
@@ -1114,12 +1117,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.499505,
-      "sqltiny_s": 0.094447,
+      "mysql_s": 0.207138,
+      "sqltiny_s": 0.086895,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.4051,
-      "ratio": 0.19,
+      "delta_s": -0.1202,
+      "ratio": 0.42,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1132,12 +1135,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
-      "sqltiny_s": 0.000773,
+      "mysql_s": 0.000835,
+      "sqltiny_s": 0.0,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0008,
-      "ratio": null,
+      "delta_s": -0.0008,
+      "ratio": 0.0,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1152,13 +1155,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 1.652882,
-      "sqltiny_s": 0.816989,
+      "mysql_s": 0.592277,
+      "sqltiny_s": 0.890099,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.8359,
-      "ratio": 0.49,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.2978,
+      "ratio": 1.5,
+      "delta_pct_of_total": 6.1
     },
     {
       "category": "基础",
@@ -1170,12 +1173,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.927449,
-      "sqltiny_s": 0.295307,
+      "mysql_s": 0.62326,
+      "sqltiny_s": 0.296478,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.6321,
-      "ratio": 0.32,
+      "delta_s": -0.3268,
+      "ratio": 0.48,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1189,13 +1192,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.331661,
-      "sqltiny_s": 0.433692,
+      "mysql_s": 0.112837,
+      "sqltiny_s": 0.454304,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.102,
-      "ratio": 1.31,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.3415,
+      "ratio": 4.03,
+      "delta_pct_of_total": 7.0
     },
     {
       "category": "基础",
@@ -1209,12 +1212,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 4.983706,
-      "sqltiny_s": 1.86899,
+      "mysql_s": 2.287812,
+      "sqltiny_s": 1.745253,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -3.1147,
-      "ratio": 0.38,
+      "delta_s": -0.5426,
+      "ratio": 0.76,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1227,12 +1230,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.067219,
-      "sqltiny_s": 0.034109,
+      "mysql_s": 0.050937,
+      "sqltiny_s": 0.036829,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0331,
-      "ratio": 0.51,
+      "delta_s": -0.0141,
+      "ratio": 0.72,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1246,13 +1249,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
-      "sqltiny_s": 0.318184,
+      "mysql_s": 0.008236,
+      "sqltiny_s": 0.32353,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.3182,
-      "ratio": null,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.3153,
+      "ratio": 39.28,
+      "delta_pct_of_total": 6.5
     },
     {
       "category": "嵌套",
@@ -1265,13 +1268,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.116927,
-      "sqltiny_s": 0.285433,
+      "mysql_s": 0.043665,
+      "sqltiny_s": 0.380693,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.1685,
-      "ratio": 2.44,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.337,
+      "ratio": 8.72,
+      "delta_pct_of_total": 7.0
     },
     {
       "category": "嵌套",
@@ -1284,12 +1287,12 @@
       "mysql_ok": true,
       "sqltiny_ok": true,
       "mysql_s": 0.0,
-      "sqltiny_s": 0.263093,
+      "sqltiny_s": 0.319903,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.2631,
+      "delta_s": 0.3199,
       "ratio": null,
-      "delta_pct_of_total": 0.0
+      "delta_pct_of_total": 6.6
     },
     {
       "category": "嵌套",
@@ -1302,13 +1305,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.001896,
-      "sqltiny_s": 0.104838,
+      "mysql_s": 0.001628,
+      "sqltiny_s": 0.109102,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.1029,
-      "ratio": 55.29,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.1075,
+      "ratio": 67.02,
+      "delta_pct_of_total": 2.2
     },
     {
       "category": "嵌套",
@@ -1321,13 +1324,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
-      "sqltiny_s": 0.250642,
+      "mysql_s": 0.001004,
+      "sqltiny_s": 0.270348,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.2506,
-      "ratio": null,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.2693,
+      "ratio": 269.27,
+      "delta_pct_of_total": 5.6
     },
     {
       "category": "嵌套",
@@ -1340,13 +1343,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 1.632233,
-      "sqltiny_s": 0.634817,
+      "mysql_s": 0.568247,
+      "sqltiny_s": 0.64105,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.9974,
-      "ratio": 0.39,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.0728,
+      "ratio": 1.13,
+      "delta_pct_of_total": 1.5
     },
     {
       "category": "嵌套",
@@ -1359,12 +1362,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
-      "sqltiny_s": 0.0,
+      "mysql_s": 0.001511,
+      "sqltiny_s": 0.000973,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0,
-      "ratio": null,
+      "delta_s": -0.0005,
+      "ratio": 0.64,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1378,13 +1381,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.482473,
-      "sqltiny_s": 0.720345,
+      "mysql_s": 0.170073,
+      "sqltiny_s": 0.744532,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.2379,
-      "ratio": 1.49,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.5745,
+      "ratio": 4.38,
+      "delta_pct_of_total": 11.9
     },
     {
       "category": "嵌套",
@@ -1396,12 +1399,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
+      "mysql_s": 0.002001,
       "sqltiny_s": 0.0,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0,
-      "ratio": null,
+      "delta_s": -0.002,
+      "ratio": 0.0,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1416,12 +1419,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.132156,
-      "sqltiny_s": 0.043422,
+      "mysql_s": 0.106818,
+      "sqltiny_s": 0.068715,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0887,
-      "ratio": 0.33,
+      "delta_s": -0.0381,
+      "ratio": 0.64,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1438,13 +1441,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.133965,
-      "sqltiny_s": 0.052216,
+      "mysql_s": 0.036924,
+      "sqltiny_s": 0.061152,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0817,
-      "ratio": 0.39,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.0242,
+      "ratio": 1.66,
+      "delta_pct_of_total": 0.5
     },
     {
       "category": "WITH",
@@ -1459,13 +1462,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 1.232937,
-      "sqltiny_s": 0.891211,
+      "mysql_s": 0.311088,
+      "sqltiny_s": 0.884782,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.3417,
-      "ratio": 0.72,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.5737,
+      "ratio": 2.84,
+      "delta_pct_of_total": 11.8
     },
     {
       "category": "WITH",
@@ -1481,13 +1484,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.099355,
-      "sqltiny_s": 0.058071,
+      "mysql_s": 0.046749,
+      "sqltiny_s": 0.070509,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0413,
-      "ratio": 0.58,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.0238,
+      "ratio": 1.51,
+      "delta_pct_of_total": 0.5
     },
     {
       "category": "WITH",
@@ -1502,12 +1505,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
+      "mysql_s": 0.002028,
       "sqltiny_s": 0.0,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0,
-      "ratio": null,
+      "delta_s": -0.002,
+      "ratio": 0.0,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1522,13 +1525,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.265664,
-      "sqltiny_s": 0.331784,
+      "mysql_s": 0.107457,
+      "sqltiny_s": 0.367255,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0661,
-      "ratio": 1.25,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.2598,
+      "ratio": 3.42,
+      "delta_pct_of_total": 5.4
     },
     {
       "category": "复杂",
@@ -1541,13 +1544,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 1.983473,
-      "sqltiny_s": 1.117522,
+      "mysql_s": 0.768265,
+      "sqltiny_s": 1.388453,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.866,
-      "ratio": 0.56,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.6202,
+      "ratio": 1.81,
+      "delta_pct_of_total": 12.8
     },
     {
       "category": "复杂",
@@ -1562,13 +1565,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 3.400563,
-      "sqltiny_s": 1.784258,
+      "mysql_s": 1.186577,
+      "sqltiny_s": 1.838783,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -1.6163,
-      "ratio": 0.52,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.6522,
+      "ratio": 1.55,
+      "delta_pct_of_total": 13.5
     },
     {
       "category": "复杂",
@@ -1582,13 +1585,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.498257,
-      "sqltiny_s": 0.406936,
+      "mysql_s": 0.201827,
+      "sqltiny_s": 0.450409,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0913,
-      "ratio": 0.82,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.2486,
+      "ratio": 2.23,
+      "delta_pct_of_total": 5.1
     },
     {
       "category": "复杂",
@@ -1601,11 +1604,11 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.000386,
+      "mysql_s": 0.002105,
       "sqltiny_s": 0.0,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.0004,
+      "delta_s": -0.0021,
       "ratio": 0.0,
       "delta_pct_of_total": 0.0
     },
@@ -1621,13 +1624,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.197462,
-      "sqltiny_s": 0.285291,
+      "mysql_s": 0.060988,
+      "sqltiny_s": 0.302227,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0878,
-      "ratio": 1.44,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.2412,
+      "ratio": 4.96,
+      "delta_pct_of_total": 5.0
     },
     {
       "category": "复杂",
@@ -1639,13 +1642,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.288754,
-      "sqltiny_s": 0.336285,
+      "mysql_s": 0.08467,
+      "sqltiny_s": 0.365335,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0475,
-      "ratio": 1.16,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.2807,
+      "ratio": 4.31,
+      "delta_pct_of_total": 5.8
     },
     {
       "category": "复杂",
@@ -1657,12 +1660,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
-      "sqltiny_s": 0.0,
+      "mysql_s": 0.001997,
+      "sqltiny_s": 0.001005,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0,
-      "ratio": null,
+      "delta_s": -0.001,
+      "ratio": 0.5,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1676,13 +1679,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.732545,
-      "sqltiny_s": 0.316482,
+      "mysql_s": 0.238335,
+      "sqltiny_s": 0.340452,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": -0.4161,
-      "ratio": 0.43,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.1021,
+      "ratio": 1.43,
+      "delta_pct_of_total": 2.1
     },
     {
       "category": "复杂",
@@ -1694,12 +1697,12 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.0,
-      "sqltiny_s": 0.001377,
+      "mysql_s": 0.002028,
+      "sqltiny_s": 0.001018,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0014,
-      "ratio": null,
+      "delta_s": -0.001,
+      "ratio": 0.5,
       "delta_pct_of_total": 0.0
     },
     {
@@ -1713,13 +1716,13 @@
       "result": "MATCH",
       "mysql_ok": true,
       "sqltiny_ok": true,
-      "mysql_s": 0.184389,
-      "sqltiny_s": 0.216841,
+      "mysql_s": 0.079803,
+      "sqltiny_s": 0.255078,
       "mysql_err": null,
       "sqltiny_err": null,
-      "delta_s": 0.0325,
-      "ratio": 1.18,
-      "delta_pct_of_total": 0.0
+      "delta_s": 0.1753,
+      "ratio": 3.2,
+      "delta_pct_of_total": 3.6
     }
   ]
 }

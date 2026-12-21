@@ -46,6 +46,8 @@ enum class TokenKind : uint16_t {
     BitNot,          // ~
     LogNot,          // !
     DoublePipe,      // ||
+    Arrow,           // ->   (PG JSON 操作符)
+    ArrowText,       // ->>  (PG JSON 文本提取操作符)
 
     // ---- 关键字 ----
     // 这个列表是 SQL92 + MySQL 常用,后续可以继续扩充

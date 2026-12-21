@@ -172,6 +172,9 @@ std::string Parser::ident_text() {
 std::string Parser::kw_or_ident() {
     Token t = peek();
     if (t.kind == TokenKind::Ident || t.kind == TokenKind::QuotedIdent) { consume(); return t.text; }
+    // PG 客户端(lib/pq/DBX/GoNavi)用双引号引标识符,如 CREATE DATABASE "testtest";
+    // lexer 把 "..." 归为 String token,在名字位置按标识符处理(别名分支已这样做)。
+    if (t.kind == TokenKind::String) { consume(); return t.text; }
     if (static_cast<int>(t.kind) >= static_cast<int>(TokenKind::Kw_START) &&
         static_cast<int>(t.kind) <= static_cast<int>(TokenKind::Kw_END)) {
         consume();
@@ -414,14 +417,18 @@ ast::ExprPtr Parser::parse_comparison() {
             e->operand = std::move(in_expr);
             return e;
         }
-        // NOT LIKE 'pattern'
+        // NOT LIKE 'pattern' [ESCAPE 'c']
         if (match_consume(TokenKind::KwLike)) {
             auto e = std::make_unique<ast::Expression>();
             auto like = std::make_unique<ast::Expression>();
             like->kind = ast::ExprKind::FunctionCall;
             like->func_name = "__like";
             like->func_args.push_back(std::move(left));
-            like->func_args.push_back(parse_expr());
+            // pattern 必须停在 AND/OR 之前:用 parse_expr() 会贪婪吞掉
+            // `LIKE 'x' AND <其它谓词>` 的 AND 后半段,导致组合条件失效。
+            like->func_args.push_back(parse_additive());
+            if (match_consume(TokenKind::KwEscape))
+                like->func_args.push_back(parse_additive());
             e->kind = ast::ExprKind::UnaryOp;
             e->unary = ast::Expression::UnaryKind::Not;
             e->operand = std::move(like);
@@ -467,7 +474,10 @@ ast::ExprPtr Parser::parse_comparison() {
         e->kind = ast::ExprKind::FunctionCall;
         e->func_name = "__like";
         e->func_args.push_back(std::move(left));
-        e->func_args.push_back(parse_expr());
+        // 同上:pattern 停在 AND/OR 之前,避免吞掉组合谓词
+        e->func_args.push_back(parse_additive());
+        if (match_consume(TokenKind::KwEscape))
+            e->func_args.push_back(parse_additive());
         return e;
     }
     return left;
@@ -482,6 +492,10 @@ ast::ExprPtr Parser::parse_additive() {
         } else if (match_consume(TokenKind::Minus)) {
             auto right = parse_multiplicative();
             left = ast::Expression::make_binary(ast::BinOp::Minus, std::move(left), std::move(right));
+        } else if (match_consume(TokenKind::DoublePipe)) {
+            // PG 字符串连接 a || b(MySQL 中也作 CONCAT 语义)
+            auto right = parse_multiplicative();
+            left = ast::Expression::make_binary(ast::BinOp::Concat, std::move(left), std::move(right));
         } else {
             break;
         }
@@ -531,7 +545,111 @@ ast::ExprPtr Parser::parse_unary() {
         // 一元加号忽略
         return parse_unary();
     }
-    return parse_primary();
+    return parse_postfix();
+}
+
+// PostgreSQL 风格类型转换:expr::type,支持 double precision / character varying(n) /
+// timestamp [with|without time zone] / numeric(10,2) / int[] 等写法,
+// 统一折叠成已有的 __cast(expr, 'type') 函数调用。
+ast::ExprPtr Parser::parse_postfix() {
+    auto expr = parse_primary();
+    while (true) {
+        // PostgreSQL JSON 操作符: X ->> 'key' (文本) / X -> 'key' (JSON)
+        // 折叠成 __json_text(X, key) / __json_val(X, key)
+        if (match(TokenKind::ArrowText) || match(TokenKind::Arrow)) {
+            bool as_text = peek().kind == TokenKind::ArrowText;
+            consume();
+            auto key = parse_primary();
+            auto e = std::make_unique<ast::Expression>();
+            e->kind = ast::ExprKind::FunctionCall;
+            e->func_name = as_text ? "__json_text" : "__json_val";
+            e->func_args.push_back(std::move(expr));
+            e->func_args.push_back(std::move(key));
+            expr = std::move(e);
+            continue;
+        }
+        if (!match_consume(TokenKind::Colon)) break;
+        Token second = peek();
+        if (second.kind != TokenKind::Colon) {
+            throw ParseError(second.line, second.col, "unexpected ':' in expression");
+        }
+        consume();  // 第二个 ':'
+        Token t = peek();
+        bool is_type_tok = (t.kind == TokenKind::Ident || t.kind == TokenKind::QuotedIdent ||
+                            (static_cast<int>(t.kind) >= static_cast<int>(TokenKind::Kw_START) &&
+                             static_cast<int>(t.kind) <= static_cast<int>(TokenKind::Kw_END)));
+        if (!is_type_tok) {
+            throw ParseError(t.line, t.col, "expected type name after '::'");
+        }
+        consume();
+        std::string type = t.text;
+        auto lower_of = [](const std::string& s) {
+            std::string out = s;
+            std::transform(out.begin(), out.end(), out.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return out;
+        };
+        auto peek_is = [&](const char* kw) {
+            Token p = peek();
+            if (p.kind != TokenKind::Ident &&
+                !(static_cast<int>(p.kind) >= static_cast<int>(TokenKind::Kw_START) &&
+                  static_cast<int>(p.kind) <= static_cast<int>(TokenKind::Kw_END)))
+                return false;
+            return lower_of(p.text) == kw;
+        };
+        std::string ltype = lower_of(type);
+        if (ltype == "double" && peek_is("precision")) {
+            consume();
+            type += " precision";
+        } else if ((ltype == "character" || ltype == "char") && peek_is("varying")) {
+            consume();
+            type += " varying";
+        } else if ((ltype == "timestamp" || ltype == "time") &&
+                   (peek_is("with") || peek_is("without"))) {
+            Token w = consume();
+            type += " " + w.text;
+            if (peek_is("time")) {
+                Token tm = consume();
+                type += " " + tm.text;
+            }
+            if (peek_is("zone")) {
+                Token z = consume();
+                type += " " + z.text;
+            }
+        }
+        // 精度/长度修饰: numeric(10,2) / varchar(32)
+        if (match(TokenKind::LParen)) {
+            consume();
+            type += "(";
+            bool first = true;
+            while (true) {
+                Token p = peek();
+                if (p.kind == TokenKind::Eof) {
+                    throw ParseError(p.line, p.col, "unterminated type modifier");
+                }
+                if (match_consume(TokenKind::RParen)) {
+                    type += ")";
+                    break;
+                }
+                Token tk = consume();
+                if (!first && tk.kind != TokenKind::Comma) type += " ";
+                if (tk.kind != TokenKind::Comma) first = false;
+                type += tk.text;
+            }
+        }
+        // 数组标记 int[]
+        while (match_consume(TokenKind::LBracket)) {
+            expect(TokenKind::RBracket, "]");
+            type += "[]";
+        }
+        auto e = std::make_unique<ast::Expression>();
+        e->kind = ast::ExprKind::FunctionCall;
+        e->func_name = "__cast";
+        e->func_args.push_back(std::move(expr));
+        e->func_args.push_back(ast::Expression::make_literal(types::Value::make_string(type)));
+        expr = std::move(e);
+    }
+    return expr;
 }
 
 ast::ExprPtr Parser::parse_primary() {
@@ -667,6 +785,23 @@ ast::ExprPtr Parser::parse_primary() {
         consume();
         std::string name = t.text;
         int line = t.line, col = t.col;
+
+        // PostgreSQL niladic 函数:current_user / session_user / current_role /
+        // current_catalog / current_schema 可不带括号;MySQL 侧极少作为列名使用。
+        if (peek().kind != TokenKind::LParen) {
+            std::string low_name;
+            low_name.resize(name.size());
+            std::transform(name.begin(), name.end(), low_name.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (low_name == "current_user" || low_name == "session_user" ||
+                low_name == "current_role" || low_name == "current_catalog" ||
+                low_name == "current_schema") {
+                auto e = std::make_unique<ast::Expression>();
+                e->kind = ast::ExprKind::FunctionCall;
+                e->func_name = name;
+                return e;
+            }
+        }
 
         // 表限定 t.col 或函数名(后面紧跟 () )
         if (match_consume(TokenKind::Dot)) {
@@ -1241,7 +1376,58 @@ types::TypeInfo Parser::parse_column_type() {
         case TokenKind::KwTimestamp:ti.type = types::SqlType::Timestamp; break;
         case TokenKind::KwBoolean: ti.type = types::SqlType::Boolean; break;
         case TokenKind::KwJson:    ti.type = types::SqlType::Json; break;
-        default: throw ParseError(t.line, t.col, fmt::format("unknown type '{}'", t.text));
+        default: {
+            // PostgreSQL 常见类型别名(bool/bytea/int2/int4/int8/float8/jsonb ...)
+            std::string low;
+            if (t.kind == TokenKind::Ident || t.kind == TokenKind::QuotedIdent) {
+                low.resize(t.text.size());
+                std::transform(t.text.begin(), t.text.end(), low.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            }
+            if (low == "bool" || low == "boolean") ti.type = types::SqlType::Boolean;
+            else if (low == "bytea") ti.type = types::SqlType::Blob;
+            else if (low == "int2" || low == "smallint") ti.type = types::SqlType::SmallInt;
+            else if (low == "int4" || low == "int" || low == "integer") ti.type = types::SqlType::Int;
+            else if (low == "int8" || low == "bigint") ti.type = types::SqlType::BigInt;
+            else if (low == "float4" || low == "real") ti.type = types::SqlType::Float;
+            else if (low == "float8") ti.type = types::SqlType::Double;
+            else if (low == "varchar" || low == "character varying") ti.type = types::SqlType::Varchar;
+            else if (low == "char" || low == "character") ti.type = types::SqlType::Char;
+            else if (low == "text") ti.type = types::SqlType::Text;
+            else if (low == "numeric" || low == "decimal") ti.type = types::SqlType::Decimal;
+            else if (low == "float") ti.type = types::SqlType::Float;
+            else if (low == "date") ti.type = types::SqlType::Date;
+            else if (low == "time") ti.type = types::SqlType::Time;
+            else if (low == "timestamp" || low == "timestamptz") ti.type = types::SqlType::Timestamp;
+            else if (low == "jsonb") ti.type = types::SqlType::Json;
+            else throw ParseError(t.line, t.col, fmt::format("unknown type '{}'", t.text));
+            break;
+        }
+    }
+    // PostgreSQL 多词类型:DOUBLE PRECISION / CHARACTER VARYING / TIMESTAMP [WITH|WITHOUT TIME ZONE]
+    {
+        auto peek_word = [&]() -> std::string {
+            Token p = peek();
+            bool ok = (p.kind == TokenKind::Ident || p.kind == TokenKind::QuotedIdent ||
+                       (static_cast<int>(p.kind) >= static_cast<int>(TokenKind::Kw_START) &&
+                        static_cast<int>(p.kind) <= static_cast<int>(TokenKind::Kw_END)));
+            if (!ok) return "";
+            std::string w = p.text;
+            std::transform(w.begin(), w.end(), w.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return w;
+        };
+        if (t.kind == TokenKind::KwDouble && peek_word() == "precision") {
+            consume();
+        } else if (t.kind == TokenKind::KwChar && peek_word() == "varying") {
+            consume();
+            ti.type = types::SqlType::Varchar;
+        } else if (t.kind == TokenKind::KwTimestamp &&
+                   (peek_word() == "with" || peek_word() == "without")) {
+            consume();
+            if (peek_word() == "time") consume();
+            if (peek_word() == "zone") consume();
+        }
     }
     // (precision, scale) 或 (length)
     if (match_consume(TokenKind::LParen)) {

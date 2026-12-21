@@ -114,6 +114,11 @@ public:
         const std::string& db_name, const std::string& table_name) const;
     /// 是否 information_schema 限定名 (大小写不敏感)
     static bool is_information_schema_name(const std::string& qualified);
+    /// pg_catalog 系统表虚拟表: pg_namespace / pg_type 等(供 PG 客户端元数据探测)
+    std::unique_ptr<storage::Table> build_pg_catalog_table(
+        const std::string& table_name) const;
+    /// 是否 pg_catalog 系统表名(支持 pg_catalog.xxx 前缀或裸名)
+    static bool is_pg_catalog_name(const std::string& qualified);
 
 private:
     catalog::Catalog& catalog_;
@@ -177,7 +182,8 @@ private:
 
     // 表达式求值
     types::Value eval(const ast::Expression& e, const ExecContext& ctx) const;
-    types::Value eval_like(const types::Value& v, const types::Value& pattern) const;
+    types::Value eval_like(const types::Value& v, const types::Value& pattern,
+                           const types::Value* escape = nullptr) const;
     types::Value eval_function(const std::string& name, const std::vector<ast::ExprPtr>& args,
                                bool star, const ExecContext& ctx) const;
     // P3: IN 子查询候选集 hash 加速。key 语义与 Value::compare 一致。

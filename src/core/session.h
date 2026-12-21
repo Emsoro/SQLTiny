@@ -7,6 +7,7 @@
 #include "transaction.h"
 #include <string>
 #include <vector>
+#include <map>
 #include <memory>
 #include <mutex>
 
@@ -55,6 +56,13 @@ public:
 
     /// 用户名(占位)
     std::string user = "root";
+
+    // ============================================================
+    // PostgreSQL 协议兼容状态(MySQL 连接保持默认值,不影响既有语义)
+    // ============================================================
+    bool pg_protocol = false;                 ///< 当前连接走 PostgreSQL 线协议
+    int64_t pg_backend_pid = 0;               ///< pg_backend_pid() 返回值
+    std::map<std::string, std::string> pg_settings;  ///< SET/set_config 会话级覆盖
 
     /// 本会话唯一事务 id —— Table 用它区分"自己的未提交写"和"别人的未提交写"
     uint64_t txnId() const { return txn_id_; }
@@ -134,5 +142,10 @@ private:
     int64_t sql_row_count_ = -1;    // MySQL 初始/上一个 SELECT 为 -1
     int64_t sql_found_rows_ = 0;
 };
+
+/// PostgreSQL GUC 参数:内置默认值 + 会话级覆盖(SET / set_config)
+/// 参数名大小写不敏感;未识别参数返回空串且 *found=false。
+std::string pg_setting_get(const Session& s, const std::string& name, bool* found = nullptr);
+void        pg_setting_set(Session& s, const std::string& name, const std::string& value);
 
 } // namespace sqltiny::core

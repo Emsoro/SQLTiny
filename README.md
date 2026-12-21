@@ -1,12 +1,12 @@
-# SQLTiny — 轻量级嵌入式数据库 · MySQL 协议兼容
+# SQLTiny — 轻量级嵌入式数据库 · MySQL / PostgreSQL 协议兼容
 
 > 🌐 语言: [English](./README.en.md) · **简体中文**
 
-> **当前版本 `v2.2.4`(2026-11-26)** · 版本号统一维护在 `CMakeLists.txt`(`project(SQLTiny VERSION 2.2.4)`)、`vcpkg.json`(`version-string`)与 `src/main.cpp` 启动横幅。协议层对外仍伪装为 `5.7.0-SQLTiny` 以兼容 MySQL 客户端,与产品版本无关。
+> **当前版本 `v2.3.0`(2026-12-22)** · 版本号统一维护在 `CMakeLists.txt`(`project(SQLTiny VERSION 2.3.0)`)、`vcpkg.json`(`version-string`)与 `src/main.cpp` 启动横幅。协议层对外仍伪装为 `5.7.0-SQLTiny`(MySQL 客户端兼容)与 `PostgreSQL 14.0`(PG 客户端兼容),与产品版本无关。
 >
-> v2.2.4 交付 **WAL 按库分文件存储**：每个 database 独立 WAL 文件，库级事件写入 `_catalog.wal`，兼容旧单文件 `sql.wal`，详见下文「v2.2.4 更新内容」。
+> v2.3.0 交付 **PostgreSQL 线协议(v3)**:`psql` / `psycopg2` / `psycopg3` 直连。启动保持默认 MySQL 方式不变,加 `--pg` 启动 PostgreSQL、加 `--both` 同时启动两种协议(`--port` = MySQL 端口、`--pg-port` = PG 端口,均可省略用默认);旧版 `--protocol MODE` 仍完整兼容。详见下文「v2.3.0 更新内容」。
 
-**SQLTiny** 是用现代 C++20 从零重写的轻量级关系型数据库,核心设计灵感来自 [HSQLDB](http://hsqldb.org/),额外暴露 **MySQL Wire Protocol**——标准 MySQL 客户端(`mysql` CLI、Navicat、DBeaver、Connector/J、PyMySQL、DBX/dbExpress)直接连接。
+**SQLTiny** 是用现代 C++20 从零重写的轻量级关系型数据库,核心设计灵感来自 [HSQLDB](http://hsqldb.org/),额外暴露 **MySQL Wire Protocol** 与 **PostgreSQL Wire Protocol(v3)**——标准 MySQL 客户端(`mysql` CLI、Navicat、DBeaver、Connector/J、PyMySQL、DBX/dbExpress)与 PostgreSQL 客户端(`psql`、psycopg2、psycopg3、DBeaver PG)均可直接连接。
 
 > 完整项目规划见 [`CODEPLAN.md`](./CODEPLAN.md),架构映射、技术选型、里程碑验收都在里面。
 
@@ -19,6 +19,7 @@
 | 🧠 **纯 C++20** | 无 Java / SQLite / RocksDB 依赖 |
 | 🗄️ **嵌入式优先** | 进程内 C++ 调用 或 TCP 客户端连接,两种模式 |
 | 🎯 **MySQL 协议兼容** | PyMySQL / mysql CLI / Navicat / SQLAlchemy / **dbExpress(DBX) 驱动** 直连,握手 + 类型推断 + NULL 编解码完整 |
+| 🐘 **PostgreSQL 协议兼容** | PG wire protocol **v3**:psql / psycopg2 / psycopg3 / DBeaver(PG) 直连;Simple + Extended Query、text/binary 格式、事务状态机、SQLSTATE 错误码,可与 MySQL 协议同时监听(`--both`) |
 | 🔧 **服务端预编译语句** | `COM_STMT_PREPARE / EXECUTE / CLOSE / RESET / SEND_LONG_DATA` 完整 binary protocol |
 | 🗂️ **information_schema** | SCHEMATA / TABLES / COLUMNS 等虚拟表,第三方工具元数据浏览直接可用 |
 | 🗃️ **多库 Catalog** | CREATE/DROP/USE DATABASE,库级独立表注册 |
@@ -37,6 +38,124 @@
 > 🔒 **锁分层**: Catalog.mu_(DDL) → Table.mu_ shared_lock(SELECT 多读者并行) / unique_lock(DML 独占) → RowLockMap(行级冲突检测) → TransactionManager.writeLock_(提交边界) → WalManager.mu_(WAL 文件读写)
 >
 > 🧊 **MVCC**: SELECT 完全不加锁,`for_each_visible(querySCN, readerTxn)` 按 `createSCN/deleteSCN` 与 `pendingTxn` 过滤;未提交行只对所属事务可见,commit 才 `finalize_commit` 对外发布
+
+---
+
+## 🆕 v2.3.0 更新内容（PostgreSQL 线协议 v3，2026-12-22）
+
+新增完整的 PostgreSQL v3 前端/后端协议实现（`src/net/pg_proto.*` + `src/net/pg_server.*`），与既有 MySQL 协议共享同一引擎与会话层，通过启动参数选择协议模式。
+
+### 启动参数
+
+```
+(默认)           只启动 MySQL 协议,--port 默认 3306 —— 与旧版完全一致
+--pg             只启动 PostgreSQL 协议,--pg-port 默认 5432
+--both           同时启动 MySQL 与 PostgreSQL 两种协议
+--port N         MySQL 监听端口(默认 3306)
+--pg-port N      PostgreSQL 监听端口(默认 5432)
+--protocol MODE  [兼容旧版] mysql(默认) | postgres(pg/postgresql) | both(all)
+```
+
+- **默认启动**：不传任何协议开关，按原有方式只启动 MySQL（默认 `3306`），老脚本/老用法零改动。
+- **`--pg`**：只启动 PostgreSQL 协议，监听 `--pg-port`（默认 `5432`）；此模式下 `--port` 不使用。
+- **`--both`**：同一进程内同时监听 MySQL（`--port`，默认 3306）与 PostgreSQL（`--pg-port`，默认 5432），两协议共享 `SHUTDOWN`/信号退出与连接计数；两端口不能相同。
+- **旧版兼容**：`--protocol mysql|postgres|both` 及其旧端口语义完整保留——`--protocol postgres` 用 `--port` 指定 PG 端口（默认 5432）、`--pg-port` 可覆盖；mysql 模式或默认下单独给出 `--pg-port` 会自动升级为 both。`--pg`/`--both` 与 `--protocol` 不要混用。
+- `--user` / `--password` / `--data-dir` / `--query-log` 等参数对两种协议同样生效。
+- 未配置 `--password` 时走 Trust 认证（任意密码/无密码均可连）；配置 `--password` 后要求 `AuthenticationCleartextPassword` 明文口令校验。
+- 连接参数约定：`user=root`、数据库默认 `default`；不存在的库报 `3D000`。为兼容 psql / DBX / DBeaver / GoNavi 等 PG 客户端的缺省值：`user=postgres` 作为配置用户的别名、`database` 为用户名本身或 `postgres` / `template1` 且库不存在时自动回落到 `default`；其他未知用户/库仍分别报 `28000` / `3D000`。
+- 元数据兼容：提供 `pg_namespace`（列出 `public` 与各库）、`pg_database`（`datname`/`datistemplate` 等）、`pg_class`（含 `relkind='r'` 表条目与 `relkind='i'` 索引条目）、`pg_attribute`、`pg_attrdef`、`pg_index`、`pg_am`（`btree`）、`pg_index_columns`、`pg_inherits`、`pg_range`、`pg_type`（填充 `int4`/`varchar`/`bool` 等内置类型 OID，避免 DBX 类型探测空转）、`pg_views`、`pg_proc`、`pg_description`、`pg_constraint`、`pg_trigger` 虚拟表及 `information_schema.sequences`/`constraint_column_usage` 等（其中 `pg_attrdef`/`pg_inherits`/`pg_range`/`pg_views`/`pg_proc`/`pg_description`/`pg_constraint`/`pg_trigger` 及这些 information_schema 表为结构正确的空表），支持 `LIKE ... ESCAPE 'c'`、`||` 字符串连接、`to_jsonb(...) ->> '...'`、`expr::type` 和 `host()` / `inet_server_addr()` / `inet_server_port()` / `obj_description()` / `col_description()` / `format_type()` / `pg_get_expr()` 等 PG 函数，供 GoNavi / DBeaver / DBX / SilKit 等客户端在连接后列举库/表/列/视图/序列/索引、探测 schema、配置 `search_path`。
+  - **索引元数据与 MySQL 同源**：`pg_index` / `pg_index_columns` / `pg_class(relkind='i')` / `pg_am` 均从 `TableDef`（主键与二级索引）实时展开，与 MySQL `SHOW INDEX` / `information_schema.STATISTICS` 完全一致。GUI 列举索引的两类复杂查询均由服务端拦截并映射到 `pg_index_columns`：`JOIN unnest(ix.indkey) WITH ORDINALITY`（逐列 5 列结果）与 DBeaver/DBX 的 `JOIN LATERAL unnest(ix.indkey, ix.indclass)` / `ARRAY(SELECT ... FROM generate_series(...))`（13 列结果，含 `columns`/`column_opclasses`/`key_options`/`constraint_backed` 等，数组列以 `text[]`/`bool[]`/`int2[]` OID 下发），避免 `42601` / `Unknown column`。
+
+### 快速上手
+
+```powershell
+# 0) 默认方式:只启动 MySQL(3306),与旧版完全一致
+.\build\Release\sqltiny_server.exe --user root
+# 自定义 MySQL 端口
+.\build\Release\sqltiny_server.exe --port 3307 --user root
+
+# 1) 加 --pg:只启动 PostgreSQL 协议(默认 5432,可与本机 PostgreSQL 并存时用 --pg-port 改端口)
+.\build\Release\sqltiny_server.exe --pg --user root
+# 或使用持久化目录
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root --data-dir .\sqltiny_data
+
+# 2) 加 --both:双协议同时监听(MySQL 3306 + PostgreSQL 5432)
+.\build\Release\sqltiny_server.exe --both --user root
+# 分别指定两协议端口
+.\build\Release\sqltiny_server.exe --both --port 3306 --pg-port 5432 --user root
+
+# 3) 密码模式
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root --password secret
+```
+
+**psql 连接**
+
+```powershell
+psql -h 127.0.0.1 -p 5432 -U root -d default -c "SELECT version()"
+psql -h 127.0.0.1 -p 5432 -U root -d default
+# 密码模式下 psql 会提示输入密码(或设置 PGPASSWORD=secret)
+```
+
+**Python 驱动**
+
+```python
+# psycopg2
+import psycopg2
+conn = psycopg2.connect(host="127.0.0.1", port=5432, user="root", dbname="default")
+cur = conn.cursor()
+cur.execute("CREATE TABLE IF NOT EXISTS t(id INT PRIMARY KEY, name VARCHAR(32))")
+cur.execute("INSERT INTO t VALUES (%s, %s)", (1, "alice"))
+cur.execute("SELECT id, name FROM t WHERE id = %s", (1,))
+print(cur.fetchone())
+conn.commit(); conn.close()
+
+# psycopg3
+import psycopg
+with psycopg.connect("host=127.0.0.1 port=5432 user=root dbname=default") as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT %s::int + 1", (41,))
+        print(cur.fetchone())
+```
+
+**图形客户端 / 驱动连接参数**
+
+| 客户端 | 连接方式 |
+|---|---|
+| psql / pgAdmin / DataGrip / DBeaver | 新建 PostgreSQL 连接：Host `127.0.0.1`，Port `5432`，Database `default`，User `root`，无密码（或 `--password` 指定的密码） |
+| psycopg2 / psycopg3 / SQLAlchemy(`postgresql+psycopg2://root@127.0.0.1:5432/default`) | 标准 libpq 连接串或关键字参数 |
+| 同一进程的 MySQL 客户端 | `--both` 时同时监听 `3306`，连接参数与 MySQL 模式一致 |
+
+**PG 风格 SQL 示例**
+
+```sql
+SELECT version();                          -- PostgreSQL 14.0 (SQLTiny 2.3.0) ...
+SELECT current_user, current_database();   -- root | default
+SHOW server_version;                       -- 14.0
+SELECT '123'::int + 1, '3.5'::double precision, 'x'::varchar(8);
+SELECT current_setting('server_encoding'); -- UTF8
+SELECT set_config('application_name', 'demo', false);
+CREATE TABLE t(id INT PRIMARY KEY, d DOUBLE PRECISION, s VARCHAR(16), ts TIMESTAMP, b BOOLEAN);
+INSERT INTO t VALUES (1, 2.5, 'hi', '2024-02-29 13:45:06', true);
+SELECT id, d, s, ts, b FROM t WHERE id = 1;
+BEGIN; SAVEPOINT sp1; ROLLBACK TO SAVEPOINT sp1; COMMIT;
+```
+
+> 注：`INSERT ... RETURNING` 尚未实现，插入后用 `SELECT` 读取即可。
+
+### 协议覆盖
+
+| 阶段 | 支持内容 |
+|---|---|
+| 启动/认证 | StartupMessage(3.0)、SSLRequest/GSSENCRequest 回 `'N'`、CancelRequest、Trust 认证(未配置密码)/ `AuthenticationCleartextPassword`(配置 `--password` 时)、ParameterStatus(server_version=14.0 等 14 项)、BackendKeyData、ReadyForQuery(`I/T/E`) |
+| 简单查询 | `Q` 多语句拆分、空查询 `EmptyQueryResponse`、RowDescription / DataRow / CommandComplete(`SELECT n` / `INSERT 0 n` / `UPDATE n` / `DELETE n` / DDL tag) |
+| 扩展查询 | Parse `P` / Bind `B` / Describe `D`(语句/Portal) / Execute `E`(含 `max_rows` 分页 → `PortalSuspended`) / Close `C` / Flush `H` / Sync `S`;错误后跳过消息直到 Sync;`ParameterDescription`、`NoData` |
+| 参数与类型 | `$1..$n` 文本/二进制参数绑定;text/binary 结果编码(整型/浮点/布尔/文本/日期/时间/时间戳/bytea);OID 映射(bool=16, int4=23, int8=20, varchar=1043, text=25, date=1082, timestamp=1114, numeric=1700 等) |
+| 事务 | `BEGIN/COMMIT/ROLLBACK/END/ABORT/SAVEPOINT/ROLLBACK TO/RELEASE` 归一化;ReadyForQuery 事务状态;错误后事务失败态 `25P02`;失败态下 `COMMIT` 等价 `ROLLBACK` |
+| SQL 兼容层 | `expr::type` 类型转换(`'123'::int`、`'3.5'::double precision`、`'x'::varchar(8)`、`numeric(10,2)`、`int[]`);PG 类型别名(`DOUBLE PRECISION` / `CHARACTER VARYING` / `TIMESTAMP WITH TIME ZONE` / `bool` / `bytea` / `int2/4/8` / `jsonb`);`E'...'` 转义字符串;`pg_catalog.` 前缀剥离;`SHOW <guc>` |
+| 内置函数/GUC | `version()`(PG 风格)、`current_user/session_user/current_role/current_catalog/current_schema`(可无括号)、`current_database()`、`pg_backend_pid()`、`pg_is_in_recovery()`、`current_setting()` / `set_config()`;GUC 默认值(`server_version=14.0`、`server_encoding=UTF8`、`DateStyle=ISO, MDY`、`TimeZone=UTC` 等)与 `RESET/DISCARD/DEALLOCATE/VACUUM/ANALYZE/CHECKPOINT` 等空操作语句 |
+| 错误映射 | MySQL errno → SQLSTATE:1062→23505、1146→42P01、1054→42703、1064→42601、1049→3D000、用户名错误→28000、密码错误→28P01、未知消息→08P01 等 |
+
+已知限制:`COPY` 协议未实现(收到 COPY 数据消息直接忽略);`::` 转换结果列在 RowDescription 中按 varchar 上报;二进制 numeric 参数/结果未支持(回退文本);`INSERT ... RETURNING` 未支持。
 
 ---
 
@@ -750,10 +869,11 @@ FROM users u INNER JOIN orders o ON o.user_id = u.id;
 | `build/Debug/smoke_sql_keywords.exe` | 关键词 / 词法基础用例 | 180 个常用关键词 × 大小写不敏感、运算符、字面量、注释、行列号、词法错误、Parser 分发 — **649 PASS / 0 FAIL** |
 | `build/Debug/smoke_sql_syntax.exe` | 常用 SQL 语法端到端矩阵 | DDL/DML/SELECT 子句/谓词/函数/聚合分组排序分页/UNION/JOIN/事务/系统语句/错误码,未实现语法记 GAP — **160 PASS / 0 FAIL / 15 GAP** |
 | `build/Debug/smoke_cli_io.exe` | 命令行导入/导出 | 注释/条件注释、引号转义、`DELIMITER`、`LOCK TABLES` 跳过、dump 再导入往返、默认值/自增游标 — **40 checks / 0 FAIL** |
+| `build/Debug/smoke_pg_proto.exe` | PostgreSQL 协议冒烟 | pg_proto 编解码(OID/值编码/日期换算/消息帧)+ SQL 兼容层(`::`/GUC/niladic 函数)+ 线程内起服务裸 socket 端到端(Startup/简单查询/扩展查询/事务状态) — **148 checks / 0 FAIL** |
 | `build/Debug/dbx_probe.exe` | 客户端兼容性探针 | 进程内逐条跑 DBX/dbExpress 连接/元数据/事务阶段的典型 SQL — **58/58 PASS** |
 | `tests/benchmark/test_txn_vs_sqlite.py` | 事务行为对比 | SQLTiny vs SQLite 四级别 + WAL 重启 — **70/70 一致** |
 | `tests/functional/test_full_flow.py` | PyMySQL 全链路(双连接) | DDL/INSERT→SELECT*含NULL→WHERE/ORDER/聚合/HAVING→JOIN→UPDATE/DELETE→约束与错误码→事务/SAVEPOINT/autocommit→四隔离级别/40001→多库→清理 — **48 PASS / 0 GAP** |
-| `tests/functional/test_sqlalchemy.py` | SQLAlchemy 2.x | Engine/Core/ORM/2.0 风格表达式/`text():param`/rollback/relationship/`engine.begin()`/类型映射/Inspector — **33 PASS / 0 FAIL / 0 GAP**(`DESCRIBE`/`SHOW FULL TABLES` 已支持) |
+| `tests/functional/test_sqlalchemy.py` | SQLAlchemy 2.x 双协议 CRUD | 自带 `--both` server,分别以 `mysql+pymysql` 与 `postgresql+psycopg2` 连接做完整增删改查:Engine/Core/DDL/INSERT/SELECT(聚合·JOIN)/ORM/2.0 表达式/`text():param`/rollback/`engine.begin()`/类型映射/重连,MySQL 侧另测 Inspector — **59 PASS / 0 FAIL / 0 GAP**(MySQL 31 + PostgreSQL 28;PG catalog 反射暂不支持,已知限制) |
 | `tests/benchmark/test_vs_sqlite.py` | 行为对比 | 同一逻辑 SQLTiny vs SQLite 全场景 assert — **全绿** |
 | `tests/benchmark/test_perf_vs_sqlite.py` | 性能对比 | Release 版 server,单进程 / 多进程两种模式对比 SQLite,结果保存 `benchmark/perf_sqlite_*`(JSON + CSV + `perf_sqlite_latest.json`) — **跑通无 crash** |
 | `tests/benchmark/compare_employees.py` | employees 测评 | MySQL 3306 vs SQLTiny 3307,39 条查询准确性+耗时,结果写 `benchmark/employees_*` — **39/39 MATCH** |
@@ -761,6 +881,7 @@ FROM users u INNER JOIN orders o ON o.user_id = u.id;
 | `tests/functional/test_concurrency.py` | 并发安全 | 5 线程(2W+2R+1D)15s 并发读写 — **通过** |
 | `tests/stability/stress_stability.py` | 稳定性压测 | 自带 server 的并发/soak/崩溃恢复/内存稳定套件(`--self-server --phase all`) — **全 PASS** |
 | `tests/functional/test_stmt_prepare.py` | 预编译语句协议 | 裸 socket 走 COM_STMT_PREPARE/EXECUTE/CLOSE 全流程(含 NULL/转义/语法错误) — **7/7 PASS** |
+| `tests/functional/test_postgres_proto.py` | PostgreSQL 协议功能回归 | 裸协议握手(SSL/GSSENC/Cancel/版本/用户/库/密码认证、postgres/template1 默认别名回落)+ psycopg2 类型往返/事务/错误码/多连接 + psycopg3 + `--both` 双协议 + 旧版 `--protocol` 兼容 + DBX/GoNavi/SilKit 元数据兼容(`->>`/`unnest ... WITH ORDINALITY`/`LIKE ... ESCAPE`+`AND` 组合)+ PG 索引与 MySQL `SHOW INDEX` 同源 — **108/108 PASS** |
 
 ### 一键跑全量测试
 ```powershell
@@ -768,7 +889,7 @@ cmake --build build --config Debug
 
 # 另开一个终端启动 server(smoke_m25_e2e 与部分 Python 脚本需要)
 .\build\Debug\sqltiny_server.exe --port 3306 --user root
-# 然后一键跑完 12 个 CTest 目标(未启动 server 时为 11/12)
+# 然后一键跑完 14 个 CTest 目标(未启动 server 时为 13/14,仅 smoke_m25_e2e 失败)
 ctest --test-dir build -C Debug --output-on-failure
 
 # 也可逐个运行(以下无需 server,纯进程内)
@@ -783,6 +904,7 @@ ctest --test-dir build -C Debug --output-on-failure
 .\build\Debug\smoke_sql_keywords.exe
 .\build\Debug\smoke_sql_syntax.exe
 .\build\Debug\smoke_cli_io.exe
+.\build\Debug\smoke_pg_proto.exe
 .\build\Debug\dbx_probe.exe
 
 # MySQL 协议端到端(复用上面已启动的 server)
@@ -798,12 +920,13 @@ python tests\functional\test_concurrency.py
 python tests\functional\test_wal_recovery.py    # server 重启恢复(需 server)
 python tests\benchmark\test_txn_vs_sqlite.py   # 自动起停 server,不占用 3306
 python tests\functional\test_stmt_prepare.py    # COM_STMT_* 预编译协议(需 server)
+python tests\functional\test_postgres_proto.py  # PostgreSQL 协议(自带 server,含双协议模式)
 python tests\stability\stress_stability.py --self-server --phase all   # 稳定性压测(自带 server)
 ```
 
-### 测试总览 (CTest 13/13 · Python 8 scripts)
+### 测试总览 (CTest 14/14 · Python 9 scripts)
 
-> `smoke_m25_e2e` 通过 TCP 连接 **3307**,需先启动 server;未启动 server 时 CTest 为 12/13。
+> `smoke_m25_e2e` 通过 TCP 连接 **3307**,需先启动 server;未启动 server 时 CTest 为 13/14。
 ```
 smoke_m1              3/3   PASS  Value / AVL / Lexer
 smoke_m2              5/5   PASS  CRUD / 聚合 / 表达式 / DDL edge / IS NULL
@@ -817,9 +940,11 @@ smoke_m6_session_db  PASS        多库会话级隔离(每连接 USE/握手 db �
 smoke_sql_keywords   649 PASS / 0 FAIL  常用关键词 + 词法/Parser 基础用例(180 词)
 smoke_sql_syntax     160 PASS / 0 FAIL / 15 GAP  常用 SQL 语法端到端矩阵(含待补语法 GAP 清单)
 smoke_cli_io         40/40  PASS     命令行导入/导出:注释/转义/DELIMITER/dump 往返/自增游标
+smoke_pg_proto       148/148 PASS    PostgreSQL 协议:编解码 + SQL 兼容层 + 裸 socket 端到端
+test_postgres_proto  108/108  PASS     PostgreSQL 协议:裸握手/psycopg2/psycopg3/密码认证/both/旧 --protocol/postgres 默认别名/DBX+GoNavi+SilKit 元数据/索引与 MySQL 同源
 test_full_flow       48 PASS / 0 GAP    PyMySQL 全链路(双连接):DDL→DML→聚合→JOIN→事务→四隔离级别→多库→清理
 test_txn_vs_sqlite   70/70 对比        四隔离级别 + WAL 重启与 SQLite 逐项比对
-test_sqlalchemy      33 PASS / 0 FAIL / 0 GAP  15 组:Engine/Core/ORM/2.0 表达式/绑定/事务/relationship/类型映射/Inspector
+test_sqlalchemy      59 PASS / 0 FAIL / 0 GAP  双协议 CRUD:MySQL 31 + PostgreSQL 28(自带 --both server)
 test_vs_sqlite       全绿             同逻辑 SQLTiny vs SQLite 行为一致
 test_wal_recovery    全通过            server 重启 / UPDATE / DELETE 状态恢复
 test_perf_vs_sqlite  跑通              Release server 单/多进程 vs SQLite,结果存 benchmark/
@@ -833,15 +958,16 @@ test_stmt_prepare    7/7   PASS        预编译语句 binary protocol 全流程
 
 | 套件 | 结果 |
 |---|---|
-| `runner.py`（36 个 `.slt`，1184 项） | **PASS 1092 · GAP 92 · FAIL 0** |
+| `runner.py`（36 个 `.slt`，1184 项） | **PASS 1133 · GAP 51 · FAIL 0** |
 | `python/test_protocol.py` | **42 / 42 PASS** |
-| `python/test_persistence.py` | **13 PASS / 2 GAP / 0 FAIL**（缺优雅关闭 checkpoint 路径） |
+| `python/test_pg_protocol.py` | **82 / 82 PASS**（PostgreSQL 线协议 v3，纯标准库客户端） |
+| `python/test_persistence.py` | **15 / 15 PASS**（WAL 按库分文件布局已适配） |
 
 ```powershell
-# 在 SQLTinyTest 目录执行；server 默认取 ../SQLTiny/build/Release/sqltiny_server.exe
-python testcase\runner.py
-python testcase\python\test_protocol.py
-python testcase\python\test_persistence.py
+# 在 SQLTinySLT 目录执行；server 默认取 ../SQLTiny/build/Release/sqltiny_server.exe
+python run_all.py --only slt,protocol,pg_protocol,persistence
+python python\test_protocol.py
+python python\test_pg_protocol.py
 ```
 
 计划、缺口清单与历史基线见该目录的 `PLAN.md` / `README.md`。
@@ -868,8 +994,10 @@ r = s.execute("SELECT name, age FROM users WHERE age > 28 ORDER BY age");
 ### 方式 B:TCP server + mysql / PyMySQL 客户端
 
 ```powershell
-# 启动 server (开发期不校验密码,user=root 即可登录)
+# 启动 server(默认只启动 MySQL,监听 3306;开发期不校验密码,user=root 即可登录)
 .\build\Debug\sqltiny_server.exe --port 3306 --user root
+# 需要同时提供 PostgreSQL 协议时:
+.\build\Debug\sqltiny_server.exe --both --port 3306 --pg-port 5432 --user root
 
 # mysql CLI 连接
 mysql -h 127.0.0.1 -P 3306 -u root
@@ -878,11 +1006,57 @@ mysql -h 127.0.0.1 -P 3306 -u root
 python -c "import pymysql; c=pymysql.connect(host='127.0.0.1',port=3306,user='root'); cur=c.cursor(); cur.execute('SELECT 1'); print(cur.fetchone())"
 ```
 
+### 方式 C:PostgreSQL 协议(psql / psycopg2 / psycopg3 / 图形客户端)
+
+```powershell
+# 1. 加 --pg 启动 PG 协议 server(默认 5432;--pg-port 可改端口)
+.\build\Release\sqltiny_server.exe --pg --user root
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root
+
+# 2. 加 --both 与 MySQL 同时监听(MySQL 3306 + PostgreSQL 5432)
+.\build\Release\sqltiny_server.exe --both --user root
+.\build\Release\sqltiny_server.exe --both --port 3306 --pg-port 5432 --user root
+
+# 3. 持久化 + 密码
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root `
+    --password secret --data-dir .\sqltiny_data
+
+# 4. psql 连接(未指定 -d 时默认库为 default)
+psql -h 127.0.0.1 -p 5432 -U root -d default -c "SELECT version(), current_database()"
+psql -h 127.0.0.1 -p 5432 -U root -d default
+```
+
+```python
+# psycopg2
+import psycopg2
+conn = psycopg2.connect(host="127.0.0.1", port=5432, user="root", dbname="default")
+cur = conn.cursor()
+cur.execute("SELECT %s::int + 1", ("41",))
+print(cur.fetchone())          # (42,)
+conn.commit(); conn.close()
+
+# psycopg3
+import psycopg
+with psycopg.connect("host=127.0.0.1 port=5432 user=root dbname=default") as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT current_setting('server_version')")
+        print(cur.fetchone())  # ('14.0',)
+```
+
+> 图形客户端(DBeaver / DataGrip / pgAdmin)新建 PostgreSQL 连接即可：Host `127.0.0.1`、Port `5432`、Database `default`、User `root`、密码留空（或填 `--password` 配置的口令）。
+>
+> PostgreSQL 模式下 `version()` 返回 `PostgreSQL 14.0 (SQLTiny 2.3.0) ...`,服务器版本伪装为 14.0 以兼容 psql/驱动;实际产品版本见启动横幅。支持的 PG 语法与已知限制见上文「v2.3.0 更新内容」。
+
 ### CLI 参数
 
 ```
-sqltiny_server [--port <n>] [--user <name>] [--password <pwd>] [--data-dir <DIR>] [--query-log <FILE>]
-               默认 --port 3306 --user root
+sqltiny_server [--pg | --both] [--port <n>] [--pg-port <n>] [--protocol MODE] [--user <name>] [--password <pwd>] [--data-dir <DIR>] [--query-log <FILE>]
+               默认(无协议开关) = 只启动 MySQL,--port 3306 --user root
+               --pg         只启动 PostgreSQL(--pg-port 默认 5432)
+               --both       同时启动 MySQL 与 PostgreSQL
+               --port       MySQL 监听端口(默认 3306)
+               --pg-port    PostgreSQL 监听端口(默认 5432)
+               --protocol   [兼容旧版] mysql | postgres | both(旧端口语义保留)
                --data-dir   缺省 = 内存模式(无持久化,重启丢数据)
                --query-log  记录握手/认证/每条命令的原始报文 hex 及执行结果(调试客户端兼容性用)
 
@@ -890,7 +1064,7 @@ sqltiny_server [--port <n>] [--user <name>] [--password <pwd>] [--data-dir <DIR>
                --import FILE                 从 SQL 脚本导入数据
                --import-continue-on-error    单条语句失败后继续(默认遇错即停)
                --import-quiet                不打印导入进度
-               --import-then-serve           导入完成后继续启动 MySQL 服务(不退出)
+               --import-then-serve           导入完成后继续启动服务(不退出)
                --dump FILE                   导出为 MySQL 风格 SQL 脚本(FILE 为 - 时写 stdout)
                --dump-database NAME          仅导出指定库,可重复
                --dump-table [db.]NAME        仅导出指定表,可重复
@@ -904,7 +1078,7 @@ sqltiny_server [--port <n>] [--user <name>] [--password <pwd>] [--data-dir <DIR>
 
 **导出格式**:输出 `CREATE DATABASE IF NOT EXISTS` / `USE` / `DROP TABLE IF EXISTS` / `CREATE TABLE`(含主键、默认值、AUTO_INCREMENT 游标)/ 多行 `INSERT`,可直接用 `--import` 重新导入 SQLTiny 或 MySQL。
 
-> **注意**:`--import` / `--dump` 直接读写 `sql.wal` / `sql.data`,执行前请先停止正在运行的 `sqltiny_server`,避免同一数据目录被两个进程同时写入。`--import-then-serve` 例外,它在同一进程内先导入再启动服务。
+> **注意**:`--import` / `--dump` 直接读写数据目录(`sql.data` 与 `wal/`),执行前请先停止正在运行的 `sqltiny_server`,避免同一数据目录被两个进程同时写入。`--import-then-serve` 例外,它在同一进程内先导入再启动服务。
 
 ```powershell
 # 1. 导入 SQL 脚本(dump / mysqldump / 手写 SQL 均可)
@@ -925,12 +1099,22 @@ sqltiny_server [--port <n>] [--user <name>] [--password <pwd>] [--data-dir <DIR>
 
 ### 数据存储位置
 
-SQLTiny 通过 `--data-dir` 指定持久化目录,目录下生成两个文件:
+SQLTiny 通过 `--data-dir` 指定持久化目录,目录布局如下(MySQL / PostgreSQL 两种协议共用同一份数据):
+
+```
+DIR/
+  sql.data                  # 全局快照(checkpoint 时统一写)
+  wal/
+    _catalog.wal            # 库级事件: CREATE/DROP/USE DATABASE
+    <db>.wal                # 每个库独立: DDL + 行 DML + 自增游标
+```
 
 | 文件 | 说明 |
 |---|---|
-| `sql.wal` | 写前日志(WAL),所有 INSERT / UPDATE / DELETE / DDL 实时追加。Server 启动时先读 `sql.data` 再 replay 这个 WAL |
+| `wal/_catalog.wal` | 库级事件 WAL(建库/删库/USE) |
+| `wal/<db>.wal` | 每库独立的写前日志,该库的 INSERT / UPDATE / DELETE / DDL 实时追加;Server 启动时先读 `sql.data` 再按顺序 replay 各 WAL |
 | `sql.data` | Snapshot 快照,由 checkpoint 时从 Catalog 全量 dump 生成。Server 正常 shutdown 自动做 checkpoint |
+| `sql.wal`(旧) | 兼容旧单文件布局:若目录下存在 `sql.wal` 且无 `wal/` 目录,自动按 legacy 模式 replay |
 
 **三种运行模式**:
 
@@ -940,16 +1124,18 @@ SQLTiny 通过 `--data-dir` 指定持久化目录,目录下生成两个文件:
 .\build\Debug\sqltiny_server.exe --port 3306 --user root
 
 # 2. 指定持久化目录 (最常用)
-#    第一次启动自动创建目录,生成 sql.wal + sql.data
+#    第一次启动自动创建目录,生成 wal/ 目录 + sql.data
 .\build\Debug\sqltiny_server.exe --port 3306 --user root --data-dir <数据目录>
+#    PostgreSQL 协议同样支持:
+.\build\Release\sqltiny_server.exe --pg --pg-port 5432 --user root --data-dir .\sqltiny_data
 
 # 3. 自定义位置 (相对或绝对路径都可以)
 .\build\Debug\sqltiny_server.exe --port 3306 --user root --data-dir .\sqltiny_data
 ```
 
-**修改存储位置**:停 server → 换 `--data-dir` 参数重启即可。新目录自动创建并初始化空 WAL。如果想迁移旧数据,直接把旧目录下的 `sql.wal` / `sql.data` 复制到新目录,Server 启动时会自动 replay。
+**修改存储位置**:停 server → 换 `--data-dir` 参数重启即可。新目录自动创建并初始化空 WAL。如果想迁移旧数据,直接把旧目录下的 `wal/` 与 `sql.data`(或旧布局的 `sql.wal` / `sql.data`)复制到新目录,Server 启动时会自动 replay。
 
-> 注意:Server 正在运行时不要手动删除或修改 `sql.wal` / `sql.data`,会导致下次启动数据丢失或损坏。
+> 注意:Server 正在运行时不要手动删除或修改数据目录下的 `wal/` 与 `sql.data`,会导致下次启动数据丢失或损坏。
 
 ### 当前支持的 SQL 子集
 
@@ -1032,7 +1218,7 @@ SQLTiny/
 │   ├── core/                  Database / Session 入口
 │   ├── cli/                   命令行 SQL 脚本导入 / dump 导出
 │   ├── executor/              Executor + infer_type() 静态类型推断 + 内置函数
-│   └── net/                   MySQL Wire Protocol 编解码(field_type 动态推断) + TCP server + 预编译语句
+│   └── net/                   线协议层:MySQL 编解码 + 预编译语句;PostgreSQL v3(pg_proto/pg_server);server_config 双协议配置
 └── tests/
     ├── smoke_m1.cpp           Value / AVL / Lexer 冒烟
     ├── smoke_m2.cpp           CRUD / 聚合 / 表达式 / DDL / NULL
@@ -1044,10 +1230,12 @@ SQLTiny/
     ├── smoke_m6_hsqldb_matrix.cpp  HSQLDB 可移植 SQL 语义矩阵
     ├── smoke_m6_session_db.cpp 多库会话级隔离(每连接 USE / 握手 db)
     ├── smoke_cli_io.cpp       命令行 SQL 导入 / dump 导出往返
+    ├── smoke_pg_proto.cpp     PostgreSQL 协议:编解码 + SQL 兼容层 + 裸 socket 端到端(148 断言)
     ├── dbx_probe.cpp          DBX/dbExpress 客户端兼容性探针(58 断言)
+    ├── test_postgres_proto.py PostgreSQL 协议功能回归(psycopg2/psycopg3/裸握手/双协议)
     ├── test_stmt_prepare.py   预编译语句 binary protocol 测试(7 断言)
     ├── test_full_flow.py      PyMySQL 全链路(双连接,含事务/隔离级别)
-    ├── test_sqlalchemy.py     SQLAlchemy 2.x 15 组:Engine/Core/ORM/2.0 表达式/事务/类型映射/Inspector
+    ├── test_sqlalchemy.py     SQLAlchemy 2.x 双协议 CRUD(MySQL+PostgreSQL,自带 --both server)
     ├── test_vs_sqlite.py      SQLTiny vs SQLite 行为对比
     ├── test_perf_vs_sqlite.py 大数据量 INSERT + JOIN 性能对比
     ├── test_concurrency.py    多线程并发读写

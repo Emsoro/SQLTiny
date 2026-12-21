@@ -1701,6 +1701,10 @@ ResultSet Executor::exec_select_body(const ast::SelectStmt& s, const ExecContext
                 name.substr(0, dot), name.substr(dot + 1)));
             return virtual_tables.back().get();
         }
+        if (is_pg_catalog_name(name)) {
+            virtual_tables.push_back(build_pg_catalog_table(name));
+            return virtual_tables.back().get();
+        }
         return catalog_.get_table(name, default_db());
     };
     auto* tbl = resolve_table(primary_table);
@@ -4634,7 +4638,10 @@ bool Executor::is_information_schema_name(const std::string& qualified) {
            ci_eq(tbl, "TRIGGERS") || ci_eq(tbl, "ROUTINES") || ci_eq(tbl, "EVENTS") ||
            ci_eq(tbl, "VIEWS") || ci_eq(tbl, "TABLE_CONSTRAINTS") ||
            ci_eq(tbl, "KEY_COLUMN_USAGE") || ci_eq(tbl, "STATISTICS") ||
-           ci_eq(tbl, "REFERENTIAL_CONSTRAINTS");
+           ci_eq(tbl, "REFERENTIAL_CONSTRAINTS") ||
+           ci_eq(tbl, "CONSTRAINT_COLUMN_USAGE") || ci_eq(tbl, "CONSTRAINT_TABLE_USAGE") ||
+           ci_eq(tbl, "DOMAINS") || ci_eq(tbl, "CHECK_CONSTRAINTS") ||
+           ci_eq(tbl, "SEQUENCES");  // PG 元数据:information_schema.sequences
 }
 
 namespace {
@@ -4911,6 +4918,65 @@ std::unique_ptr<storage::Table> Executor::build_information_schema_table(
         return make_empty("EVENTS", std::move(cols));
     }
 
+    if (ci_eq(table_name, "SEQUENCES")) {
+        // PG:information_schema.sequences(SQLTiny 无独立序列对象,返回空表)
+        std::vector<ast::ColumnDef> cols = {
+            is_col("SEQUENCE_CATALOG",   types::SqlType::Varchar),
+            is_col("SEQUENCE_SCHEMA",    types::SqlType::Varchar),
+            is_col("SEQUENCE_NAME",      types::SqlType::Varchar),
+            is_col("DATA_TYPE",          types::SqlType::Varchar),
+            is_col("NUMERIC_PRECISION",  types::SqlType::Int),
+            is_col("NUMERIC_SCALE",      types::SqlType::Int),
+        };
+        return make_empty("SEQUENCES", std::move(cols));
+    }
+
+    if (ci_eq(table_name, "CONSTRAINT_COLUMN_USAGE")) {
+        // DBX 外键探测:information_schema.constraint_column_usage
+        std::vector<ast::ColumnDef> cols = {
+            is_col("CONSTRAINT_CATALOG", types::SqlType::Varchar),
+            is_col("CONSTRAINT_SCHEMA",  types::SqlType::Varchar),
+            is_col("CONSTRAINT_NAME",    types::SqlType::Varchar),
+            is_col("TABLE_CATALOG",      types::SqlType::Varchar),
+            is_col("TABLE_SCHEMA",       types::SqlType::Varchar),
+            is_col("TABLE_NAME",         types::SqlType::Varchar),
+            is_col("COLUMN_NAME",        types::SqlType::Varchar),
+        };
+        return make_empty("CONSTRAINT_COLUMN_USAGE", std::move(cols));
+    }
+
+    if (ci_eq(table_name, "CONSTRAINT_TABLE_USAGE")) {
+        std::vector<ast::ColumnDef> cols = {
+            is_col("CONSTRAINT_CATALOG", types::SqlType::Varchar),
+            is_col("CONSTRAINT_SCHEMA",  types::SqlType::Varchar),
+            is_col("CONSTRAINT_NAME",    types::SqlType::Varchar),
+            is_col("TABLE_CATALOG",      types::SqlType::Varchar),
+            is_col("TABLE_SCHEMA",       types::SqlType::Varchar),
+            is_col("TABLE_NAME",         types::SqlType::Varchar),
+        };
+        return make_empty("CONSTRAINT_TABLE_USAGE", std::move(cols));
+    }
+
+    if (ci_eq(table_name, "DOMAINS")) {
+        std::vector<ast::ColumnDef> cols = {
+            is_col("DOMAIN_CATALOG", types::SqlType::Varchar),
+            is_col("DOMAIN_SCHEMA",  types::SqlType::Varchar),
+            is_col("DOMAIN_NAME",    types::SqlType::Varchar),
+            is_col("DATA_TYPE",      types::SqlType::Varchar),
+        };
+        return make_empty("DOMAINS", std::move(cols));
+    }
+
+    if (ci_eq(table_name, "CHECK_CONSTRAINTS")) {
+        std::vector<ast::ColumnDef> cols = {
+            is_col("CONSTRAINT_CATALOG", types::SqlType::Varchar),
+            is_col("CONSTRAINT_SCHEMA",  types::SqlType::Varchar),
+            is_col("CONSTRAINT_NAME",    types::SqlType::Varchar),
+            is_col("CHECK_CLAUSE",       types::SqlType::Text),
+        };
+        return make_empty("CHECK_CONSTRAINTS", std::move(cols));
+    }
+
     if (ci_eq(table_name, "VIEWS")) {
         std::vector<ast::ColumnDef> cols = {
             is_col("TABLE_CATALOG", types::SqlType::Varchar),
@@ -5158,6 +5224,647 @@ std::unique_ptr<storage::Table> Executor::build_information_schema_table(
             }
         }
         return tbl;
+    }
+    return nullptr;
+}
+
+// ---------- PostgreSQL catalog 虚拟表 (pg_namespace / pg_type) ----------
+bool Executor::is_pg_catalog_name(const std::string& qualified) {
+    auto ci_eq = [](const std::string& a, const char* b) {
+        if (a.size() != std::strlen(b)) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (std::tolower(static_cast<unsigned char>(a[i])) !=
+                std::tolower(static_cast<unsigned char>(b[i]))) return false;
+        return true;
+    };
+    std::string tbl = qualified;
+    auto dot = qualified.find('.');
+    if (dot != std::string::npos) {
+        std::string db = qualified.substr(0, dot);
+        // pg_catalog 前缀会被 pg_server 剥离,这里也兼容带前缀的写法
+        if (!ci_eq(db, "pg_catalog")) return false;
+        tbl = qualified.substr(dot + 1);
+    }
+    return ci_eq(tbl.c_str(), "pg_namespace") || ci_eq(tbl.c_str(), "pg_type") ||
+           ci_eq(tbl.c_str(), "pg_database") || ci_eq(tbl.c_str(), "pg_class") ||
+           ci_eq(tbl.c_str(), "pg_attribute") || ci_eq(tbl.c_str(), "pg_attrdef") ||
+           ci_eq(tbl.c_str(), "pg_index") || ci_eq(tbl.c_str(), "pg_inherits") ||
+           ci_eq(tbl.c_str(), "pg_range") || ci_eq(tbl.c_str(), "pg_views") ||
+           ci_eq(tbl.c_str(), "pg_proc") || ci_eq(tbl.c_str(), "pg_description") ||
+           ci_eq(tbl.c_str(), "pg_am") || ci_eq(tbl.c_str(), "pg_index_columns") ||
+           ci_eq(tbl.c_str(), "pg_constraint") || ci_eq(tbl.c_str(), "pg_trigger") ||
+           ci_eq(tbl.c_str(), "pg_roles") || ci_eq(tbl.c_str(), "pg_authid") ||
+           ci_eq(tbl.c_str(), "pg_user");
+}
+
+std::unique_ptr<storage::Table> Executor::build_pg_catalog_table(
+        const std::string& table_name) const {
+    auto ci_eq = [](const std::string& a, const char* b) {
+        if (a.size() != std::strlen(b)) return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (std::tolower(static_cast<unsigned char>(a[i])) !=
+                std::tolower(static_cast<unsigned char>(b[i]))) return false;
+        return true;
+    };
+    std::string tbl = table_name;
+    auto dot = table_name.find('.');
+    if (dot != std::string::npos) tbl = table_name.substr(dot + 1);
+
+    // SQLTiny 以 database 划分表,SQL 客户端把每个 database 当作一个 schema 浏览
+    // (pg_namespace 列出所有 database 名)。因此:
+    //   - pg_namespace 中每个 database 分配一个稳定 OID(10000+i),与 pg_class.relnamespace 对齐;
+    //   - pg_class / pg_attribute 覆盖所有 database 的表,使 `WHERE n.nspname='employees'`
+    //     能命中 employees 库的表,而不局限于当前连接库;
+    //   - 当前连接库的表额外挂到 public(2200),兼容 `WHERE n.nspname='public'` 的探测。
+    std::map<std::string, int64_t> db_ns_oid;
+    {
+        int64_t o = 10000;
+        for (auto& d : catalog_.list_databases()) {
+            if (d == "public" || d == "pg_catalog" || d == "information_schema") continue;
+            db_ns_oid[d] = o++;
+        }
+    }
+    struct PgClassEntry { int64_t oid; int64_t nsp_oid; std::string db; std::string table; };
+    std::vector<PgClassEntry> class_entries;
+    {
+        int64_t oid = 100;
+        auto add_entry = [&](const std::string& db, const std::string& tbl_name, int64_t nsp) {
+            class_entries.push_back({oid++, nsp, db, tbl_name});
+        };
+        for (auto& kv : db_ns_oid) {
+            for (auto& tname : catalog_.table_names(kv.first))
+                add_entry(kv.first, tname, kv.second);
+        }
+        // public(2200) 视图:当前连接库的表(兼容 nspname='public' 的客户端)
+        for (auto& tname : catalog_.table_names(default_db()))
+            add_entry(default_db(), tname, 2200);
+    }
+
+    // 索引列清单:与 MySQL SHOW INDEX / information_schema.STATISTICS 同源,
+    // 从每个真实表的 TableDef(primary_key_cols + indexes)展开,每行一个索引列。
+    // 只遍历 db_ns_oid(真实库命名空间),不重复 public(2200) 视图,避免索引行翻倍。
+    struct PgIndexColumn {
+        int64_t table_oid;    // pg_class.oid(表)
+        int64_t index_oid;    // 索引自身 oid(pg_class 中 relkind='i' 的条目)
+        int64_t nsp_oid;
+        std::string schema;   // 库名(= PG schema)
+        std::string table;
+        std::string index_name;
+        std::string column_name;
+        int attnum;           // 列在表中的序号(1-based),与 pg_attribute.attnum 对齐
+        int seq;              // 列在索引中的序号(1-based)
+        bool is_unique;
+        bool is_primary;
+    };
+    std::vector<PgIndexColumn> index_cols;
+    {
+        int64_t idx_oid = 40000;
+        for (auto& kv : db_ns_oid) {
+            for (auto& tname : catalog_.table_names(kv.first)) {
+                auto* real = catalog_.get_table(tname, kv.first);
+                if (!real) continue;
+                auto& def = real->def();
+                int64_t table_oid = 0;
+                for (auto& e : class_entries)
+                    if (e.nsp_oid == kv.second && e.db == kv.first && e.table == tname) {
+                        table_oid = e.oid; break;
+                    }
+                // 主键 -> PRIMARY 索引(与 SHOW INDEX 一致)
+                if (!def.primary_key_cols.empty() && !def.primary_key_cols[0].empty()) {
+                    int64_t this_idx = idx_oid++;
+                    int seq = 1;
+                    for (auto& cname : def.primary_key_cols[0]) {
+                        int ci = def.column_index(cname);
+                        index_cols.push_back({table_oid, this_idx, kv.second, kv.first, tname,
+                                              "PRIMARY", cname, ci >= 0 ? ci + 1 : seq,
+                                              seq++, true, true});
+                    }
+                }
+                // 二级索引
+                for (auto& [iname, idef] : def.indexes) {
+                    int64_t this_idx = idx_oid++;
+                    int seq = 1;
+                    for (auto& cname : idef.columns) {
+                        int ci = def.column_index(cname);
+                        index_cols.push_back({table_oid, this_idx, kv.second, kv.first, tname,
+                                              iname, cname, ci >= 0 ? ci + 1 : seq,
+                                              seq++, idef.unique, false});
+                    }
+                }
+            }
+        }
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_namespace")) {
+        storage::TableDef def;
+        def.name = "pg_namespace";
+        def.columns = {
+            is_col("oid",      types::SqlType::Int),
+            is_col("nspname",  types::SqlType::Varchar),
+            is_col("nspowner", types::SqlType::Int),
+            is_col("nspacl",   types::SqlType::Varchar),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        // 标准系统 schema + 所有用户库(SQLTiny 用 database 充当 schema 命名空间)
+        // OID 与 pg_class.relnamespace 使用同一份 db_ns_oid 映射,保证 JOIN 命中。
+        int64_t oid = 10;
+        auto add_ns = [&](int64_t ns_oid, const std::string& name) {
+            t->insert({
+                types::Value::make_int(ns_oid),
+                types::Value::make_string(name),
+                types::Value::make_int(10),
+                types::Value::make_null(),
+            });
+        };
+        add_ns(2200, "public");
+        add_ns(oid++, "pg_catalog");
+        add_ns(oid++, "information_schema");
+        for (auto& kv : db_ns_oid) add_ns(kv.second, kv.first);
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_type")) {
+        // DBX/DBeaver 对每个结果列的 OID 反复查询 pg_type 解析类型名
+        //   SELECT t.typname, t.typtype, t.typelem, r.rngsubtype, t.typbasetype,
+        //          n.nspname, t.typrelid FROM pg_type t
+        //   LEFT JOIN pg_range r ON r.rngtypid = t.oid
+        //   JOIN pg_namespace n ON t.typnamespace = n.oid WHERE t.oid = $1
+        // 空表会让客户端拿不到类型而无限重试(表现为读列/索引一直转圈)。
+        // 这里填充真实的内置类型 OID 映射,与 pg_attribute.atttypid 使用的 OID 一致。
+        storage::TableDef def;
+        def.name = "pg_type";
+        def.columns = {
+            is_col("oid",          types::SqlType::Int),
+            is_col("typname",      types::SqlType::Varchar),
+            is_col("typtype",      types::SqlType::Varchar),  // b=base a=array e=enum d=domain p=pseudo r=range
+            is_col("typelem",      types::SqlType::Int),
+            is_col("typbasetype",  types::SqlType::Int),
+            is_col("typnamespace", types::SqlType::Int),
+            is_col("typrelid",     types::SqlType::Int),
+            is_col("typnotnull",   types::SqlType::Boolean),
+            is_col("typarray",     types::SqlType::Int),
+            // DBX custom_type_general_info_sql() 探测自定义类型时用到
+            is_col("typisdefined", types::SqlType::Boolean),
+            is_col("typcollation", types::SqlType::Int),
+            is_col("typdefault",   types::SqlType::Varchar),
+            is_col("typdefaultbin", types::SqlType::Varchar),
+            is_col("typlen",       types::SqlType::Int),
+            is_col("typbyval",     types::SqlType::Boolean),
+            is_col("typalign",     types::SqlType::Varchar),
+            is_col("typstorage",   types::SqlType::Varchar),
+            is_col("typtypmod",    types::SqlType::Int),
+            is_col("typinput",     types::SqlType::Int),
+            is_col("typoutput",    types::SqlType::Int),
+            is_col("typreceive",   types::SqlType::Int),
+            is_col("typsend",      types::SqlType::Int),
+            is_col("typanalyze",   types::SqlType::Int),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        const int64_t PG_CATALOG_NS = 10;  // 与 pg_namespace 中 pg_catalog 的 oid 对齐
+        struct Ty { int64_t oid; const char* name; const char* kind; int64_t elem; int64_t array; };
+        static const Ty ty_list[] = {
+            {16,   "bool",        "b", 0, 1000},
+            {17,   "bytea",       "b", 0, 1001},
+            {20,   "int8",        "b", 0, 1016},
+            {21,   "int2",        "b", 0, 1005},
+            {23,   "int4",        "b", 0, 1007},
+            {25,   "text",        "b", 0, 1009},
+            {114,  "json",        "b", 0, 199},
+            {700,  "float4",      "b", 0, 1021},
+            {701,  "float8",      "b", 0, 1022},
+            {1042, "bpchar",      "b", 0, 1014},
+            {1043, "varchar",     "b", 0, 1015},
+            {1082, "date",        "b", 0, 1182},
+            {1083, "time",        "b", 0, 1183},
+            {1114, "timestamp",   "b", 0, 1115},
+            {1184, "timestamptz", "b", 0, 1185},
+            {1700, "numeric",     "b", 0, 1231},
+            {3802, "jsonb",       "b", 0, 3807},
+            {1000, "_bool",       "a", 16, 0},
+            {1005, "_int2",       "a", 21, 0},
+            {1007, "_int4",       "a", 23, 0},
+            {1009, "_text",       "a", 25, 0},
+        };
+        for (auto& ty : ty_list) {
+            t->insert({
+                types::Value::make_int(ty.oid),
+                types::Value::make_string(ty.name),
+                types::Value::make_string(ty.kind),
+                types::Value::make_int(ty.elem),
+                types::Value::make_int(0),                   // typbasetype
+                types::Value::make_int(PG_CATALOG_NS),
+                types::Value::make_int(0),                   // typrelid
+                types::Value::make_bool(false),              // typnotnull
+                types::Value::make_int(ty.array),
+                types::Value::make_bool(true),               // typisdefined
+                types::Value::make_int(0),                   // typcollation
+                types::Value::make_null(),                   // typdefault
+                types::Value::make_null(),                   // typdefaultbin
+                types::Value::make_int(-1),                  // typlen
+                types::Value::make_bool(false),              // typbyval
+                types::Value::make_string("i"),              // typalign
+                types::Value::make_string("p"),              // typstorage
+                types::Value::make_int(-1),                  // typtypmod
+                types::Value::make_int(0),                   // typinput
+                types::Value::make_int(0),                   // typoutput
+                types::Value::make_int(0),                   // typreceive
+                types::Value::make_int(0),                   // typsend
+                types::Value::make_int(0),                   // typanalyze
+            });
+        }
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_database")) {
+        // GoNavi / DBeaver 列举数据库:SELECT datname FROM pg_database WHERE datistemplate = false
+        storage::TableDef def;
+        def.name = "pg_database";
+        def.columns = {
+            is_col("oid",           types::SqlType::Int),
+            is_col("datname",       types::SqlType::Varchar),
+            is_col("datdba",        types::SqlType::Int),
+            is_col("encoding",      types::SqlType::Int),
+            is_col("datcollate",    types::SqlType::Varchar),
+            is_col("datctype",      types::SqlType::Varchar),
+            is_col("datistemplate", types::SqlType::Boolean),
+            is_col("datallowconn",  types::SqlType::Boolean),
+            is_col("datconnlimit",  types::SqlType::Int),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        int64_t oid = 1;
+        for (auto& db : catalog_.list_databases()) {
+            t->insert({
+                types::Value::make_int(oid++),
+                types::Value::make_string(db),
+                types::Value::make_int(10),
+                types::Value::make_int(6),
+                types::Value::make_string("C"),
+                types::Value::make_string("C"),
+                types::Value::make_bool(false),
+                types::Value::make_bool(true),
+                types::Value::make_int(-1),
+            });
+        }
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_class")) {
+        // 列举当前库的表:relname / relnamespace / relkind / reltuples / relam
+        // 同时为每个真实索引追加 relkind='i' 条目(oid 与 pg_index.indexrelid 对齐,
+        // relam=403 指向 pg_am.btree),供 GoNavi 等客户端 JOIN pg_class i / pg_am 解析索引。
+        // 客户端列举表/视图均带 relkind IN ('r','p',...) 过滤,不会被索引条目污染。
+        storage::TableDef def;
+        def.name = "pg_class";
+        def.columns = {
+            is_col("oid",         types::SqlType::Int),
+            is_col("relname",     types::SqlType::Varchar),
+            is_col("relnamespace",types::SqlType::Int),
+            is_col("relkind",     types::SqlType::Varchar),
+            is_col("reltuples",   types::SqlType::Float),
+            is_col("relowner",    types::SqlType::Int),
+            is_col("relam",       types::SqlType::Int),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        for (auto& e : class_entries) {
+            auto* real = catalog_.get_table(e.table, e.db);
+            t->insert({
+                types::Value::make_int(e.oid),
+                types::Value::make_string(e.table),
+                types::Value::make_int(e.nsp_oid),
+                types::Value::make_string("r"),
+                types::Value::make_double(real ? static_cast<double>(real->row_count()) : 0.0),
+                types::Value::make_int(10),
+                types::Value::make_int(0),
+            });
+        }
+        std::set<int64_t> seen_idx_oid;
+        for (auto& c : index_cols) {
+            if (!seen_idx_oid.insert(c.index_oid).second) continue;
+            t->insert({
+                types::Value::make_int(c.index_oid),
+                types::Value::make_string(c.index_name),
+                types::Value::make_int(c.nsp_oid),
+                types::Value::make_string("i"),            // relkind='i' 索引
+                types::Value::make_double(0.0),
+                types::Value::make_int(10),
+                types::Value::make_int(403),               // relam -> pg_am.btree
+            });
+        }
+        return t;
+    }
+
+    // SQL 类型 -> PostgreSQL 内置类型 OID(供 format_type() 还原类型名)
+    auto pg_type_oid = [](types::SqlType t) -> int64_t {
+        switch (t) {
+            case types::SqlType::Boolean:   return 16;    // bool
+            case types::SqlType::TinyInt:
+            case types::SqlType::SmallInt:  return 21;    // int2
+            case types::SqlType::Int:       return 23;    // int4
+            case types::SqlType::BigInt:    return 20;    // int8
+            case types::SqlType::Float:     return 700;   // float4
+            case types::SqlType::Double:    return 701;   // float8
+            case types::SqlType::Decimal:   return 1700;  // numeric
+            case types::SqlType::Char:      return 1042;  // bpchar
+            case types::SqlType::Varchar:   return 1043;  // varchar
+            case types::SqlType::Text:      return 25;    // text
+            case types::SqlType::Binary:
+            case types::SqlType::Varbinary:
+            case types::SqlType::Blob:      return 17;    // bytea
+            case types::SqlType::Date:      return 1082;  // date
+            case types::SqlType::Time:      return 1083;  // time
+            case types::SqlType::DateTime:
+            case types::SqlType::Timestamp: return 1114;  // timestamp
+            case types::SqlType::Json:      return 114;   // json
+            default:                        return 25;    // text
+        }
+    };
+
+    if (ci_eq(tbl.c_str(), "pg_attribute")) {
+        // SilKit / DBeaver 列元数据探测:
+        // SELECT a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull,
+        //        pg_get_expr(ad.adbin, ad.adrelid), a.attidentity <> '',
+        //        a.attgenerated <> '', col_description(a.attrelid, a.attnum), a.attnum
+        // FROM pg_attribute a ... WHERE ... AND a.attnum > 0 AND NOT a.attisdropped
+        storage::TableDef def;
+        def.name = "pg_attribute";
+        def.columns = {
+            is_col("attrelid",     types::SqlType::Int),
+            is_col("attname",      types::SqlType::Varchar),
+            is_col("atttypid",     types::SqlType::Int),
+            is_col("atttypmod",    types::SqlType::Int),
+            is_col("attnum",       types::SqlType::Int),
+            is_col("attnotnull",   types::SqlType::Boolean),
+            is_col("attisdropped", types::SqlType::Boolean),
+            is_col("attidentity",  types::SqlType::Varchar),
+            is_col("attgenerated", types::SqlType::Varchar),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        // attrelid 直接取 pg_class.oid(class_entries),确保 JOIN pg_class ON c.oid = a.attrelid 命中
+        for (auto& e : class_entries) {
+            auto* real = catalog_.get_table(e.table, e.db);
+            if (!real) continue;
+            int64_t attnum = 1;
+            for (auto& col : real->def().columns) {
+                t->insert({
+                    types::Value::make_int(e.oid),
+                    types::Value::make_string(col.name),
+                    types::Value::make_int(pg_type_oid(col.type.type)),
+                    types::Value::make_int(-1),
+                    types::Value::make_int(attnum++),
+                    types::Value::make_bool(!col.nullable || col.is_primary_key),  // attnotnull
+                    types::Value::make_bool(false),      // attisdropped
+                    types::Value::make_string(""),       // attidentity
+                    types::Value::make_string(""),       // attgenerated
+                });
+            }
+        }
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_attrdef")) {
+        // 列默认值:SQLTiny 无独立默认表达式对象,返回结构正确的空表,
+        // LEFT JOIN pg_attrdef 不丢弃 pg_attribute 行。
+        storage::TableDef def;
+        def.name = "pg_attrdef";
+        def.columns = {
+            is_col("adrelid", types::SqlType::Int),
+            is_col("adnum",   types::SqlType::Int),
+            is_col("adbin",   types::SqlType::Varchar),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_am")) {
+        // 索引访问方法:SQLTiny 索引均为 B-Tree,提供标准 btree(oid 403)条目,
+        // 供客户端 `JOIN pg_am am ON i.relam = am.oid` 解析 index_type。
+        storage::TableDef def;
+        def.name = "pg_am";
+        def.columns = {
+            is_col("oid",    types::SqlType::Int),
+            is_col("amname", types::SqlType::Varchar),
+            is_col("amhandler", types::SqlType::Int),
+            is_col("amtype", types::SqlType::Varchar),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        t->insert({
+            types::Value::make_int(403),
+            types::Value::make_string("btree"),
+            types::Value::make_int(0),
+            types::Value::make_string("i"),
+        });
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_index")) {
+        // 索引元数据:与 MySQL SHOW INDEX 同源,从 table Def 的真实主键/二级索引展开。
+        // 每个索引一行;indkey 以空格分隔的列 attnum(与 pg_attribute.attnum 对齐),
+        // indnkeyatts 为索引列数。SilKit 通过 `a.attnum = ANY(ix.indkey)` 探测主键列。
+        storage::TableDef def;
+        def.name = "pg_index";
+        def.columns = {
+            is_col("indexrelid",  types::SqlType::Int),
+            is_col("indrelid",    types::SqlType::Int),
+            is_col("indkey",      types::SqlType::Varchar),
+            is_col("indisprimary",types::SqlType::Boolean),
+            is_col("indisunique", types::SqlType::Boolean),
+            is_col("indisvalid",  types::SqlType::Boolean),
+            is_col("indpred",     types::SqlType::Varchar),
+            is_col("indnkeyatts", types::SqlType::Int),
+            is_col("indnatts",    types::SqlType::Int),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        // 按 index_oid 聚合 index_cols(同一索引的多列 -> 一行)
+        std::map<int64_t, std::vector<const PgIndexColumn*>> by_idx;
+        for (auto& c : index_cols) by_idx[c.index_oid].push_back(&c);
+        for (auto& [oid, cols] : by_idx) {
+            std::string key;
+            for (size_t i = 0; i < cols.size(); ++i) {
+                if (i) key += ' ';
+                key += std::to_string(cols[i]->attnum);
+            }
+            t->insert({
+                types::Value::make_int(oid),
+                types::Value::make_int(cols[0]->table_oid),
+                types::Value::make_string(key),
+                types::Value::make_bool(cols[0]->is_primary),
+                types::Value::make_bool(cols[0]->is_unique),
+                types::Value::make_bool(true),              // indisvalid
+                types::Value::make_null(),                  // indpred
+                types::Value::make_int(static_cast<int64_t>(cols.size())),
+                types::Value::make_int(static_cast<int64_t>(cols.size())),
+            });
+        }
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_index_columns")) {
+        // 索引列清单(每行一个索引列),字段直接对应 GUI 客户端(GoNavi/DBX 等)
+        // 列举索引的投影,数据与 MySQL SHOW INDEX / information_schema.STATISTICS 同源。
+        storage::TableDef def;
+        def.name = "pg_index_columns";
+        def.columns = {
+            is_col("schema_name",  types::SqlType::Varchar),
+            is_col("table_name",   types::SqlType::Varchar),
+            is_col("index_name",   types::SqlType::Varchar),
+            is_col("column_name",  types::SqlType::Varchar),
+            is_col("is_unique",    types::SqlType::Boolean),
+            is_col("seq_in_index", types::SqlType::Int),
+            is_col("index_type",   types::SqlType::Varchar),
+            is_col("attnum",       types::SqlType::Int),
+            is_col("indisprimary", types::SqlType::Boolean),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        for (auto& c : index_cols) {
+            t->insert({
+                types::Value::make_string(c.schema),
+                types::Value::make_string(c.table),
+                types::Value::make_string(c.index_name),
+                types::Value::make_string(c.column_name),
+                types::Value::make_bool(c.is_unique),
+                types::Value::make_int(c.seq),
+                types::Value::make_string("btree"),
+                types::Value::make_int(c.attnum),
+                types::Value::make_bool(c.is_primary),
+            });
+        }
+        return t;
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_inherits")) {
+        // 表继承关系:SQLTiny 无继承/分区,返回空表满足
+        // `NOT EXISTS (SELECT 1 FROM pg_inherits ...)` 探测。
+        storage::TableDef def;
+        def.name = "pg_inherits";
+        def.columns = {
+            is_col("inhrelid", types::SqlType::Int),
+            is_col("inhparent",types::SqlType::Int),
+            is_col("inhseqno", types::SqlType::Int),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_range")) {
+        // 范围类型:SQLTiny 无 range 类型,返回空表满足 DBX 的
+        // `LEFT OUTER JOIN pg_range r ON r.rngtypid = t.oid` 探测。
+        storage::TableDef def;
+        def.name = "pg_range";
+        def.columns = {
+            is_col("rngtypid",   types::SqlType::Int),
+            is_col("rngsubtype", types::SqlType::Int),
+            is_col("rngmultitypid", types::SqlType::Int),
+            is_col("rngcollation",  types::SqlType::Int),
+            is_col("rngsubopc",  types::SqlType::Int),
+            is_col("rngcanonical",  types::SqlType::Int),
+            is_col("rngsubdiff", types::SqlType::Int),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    // 以下为空表:SQLTiny 无独立视图/函数/对象注释对象,返回结构正确的空结果即可
+    if (ci_eq(tbl.c_str(), "pg_views")) {
+        storage::TableDef def;
+        def.name = "pg_views";
+        def.columns = {
+            is_col("schemaname", types::SqlType::Varchar),
+            is_col("viewname",   types::SqlType::Varchar),
+            is_col("viewowner",  types::SqlType::Varchar),
+            is_col("definition", types::SqlType::Varchar),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_proc")) {
+        storage::TableDef def;
+        def.name = "pg_proc";
+        def.columns = {
+            is_col("oid",          types::SqlType::Int),
+            is_col("proname",      types::SqlType::Varchar),
+            is_col("pronamespace", types::SqlType::Int),
+            is_col("prokind",      types::SqlType::Varchar),
+            is_col("proowner",     types::SqlType::Int),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_description")) {
+        storage::TableDef def;
+        def.name = "pg_description";
+        def.columns = {
+            is_col("objoid",    types::SqlType::Int),
+            is_col("classoid",  types::SqlType::Int),
+            is_col("objsubid",  types::SqlType::Int),
+            is_col("description", types::SqlType::Varchar),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_constraint")) {
+        // 约束元数据:SQLTiny 仅以主键形式体现约束,无独立外键/唯一约束对象,
+        // 返回结构正确的空表满足 GUI 的外键探测(`JOIN pg_constraint ... contype='f'`)。
+        storage::TableDef def;
+        def.name = "pg_constraint";
+        def.columns = {
+            is_col("oid",        types::SqlType::Int),
+            is_col("conname",    types::SqlType::Varchar),
+            is_col("connamespace", types::SqlType::Int),
+            is_col("contype",    types::SqlType::Varchar),
+            is_col("conrelid",   types::SqlType::Int),
+            is_col("conindid",   types::SqlType::Int),
+            is_col("condeferrable", types::SqlType::Boolean),
+            is_col("condeferred",   types::SqlType::Boolean),
+            is_col("convalidated",  types::SqlType::Boolean),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_trigger")) {
+        // 触发器:SQLTiny 无触发器对象,返回结构正确的空表满足 GUI 探测。
+        storage::TableDef def;
+        def.name = "pg_trigger";
+        def.columns = {
+            is_col("oid",        types::SqlType::Int),
+            is_col("tgname",     types::SqlType::Varchar),
+            is_col("tgrelid",    types::SqlType::Int),
+            is_col("tgisinternal", types::SqlType::Boolean),
+            is_col("tgtype",     types::SqlType::Int),
+            is_col("tgdeferrable", types::SqlType::Boolean),
+            is_col("tginitdeferred", types::SqlType::Boolean),
+        };
+        return std::make_unique<storage::Table>(std::move(def));
+    }
+
+    if (ci_eq(tbl.c_str(), "pg_roles") || ci_eq(tbl.c_str(), "pg_authid") ||
+        ci_eq(tbl.c_str(), "pg_user")) {
+        // 角色/用户:DBX 库列表查询 `SELECT pg_has_role(...) FROM pg_roles WHERE rolname='pg_read_all_stats'`。
+        // SQLTiny 为单用户(root),返回一个 root 角色行,rolsuper=true 满足权限探测。
+        storage::TableDef def;
+        def.name = tbl;
+        def.columns = {
+            is_col("oid",           types::SqlType::Int),
+            is_col("rolname",       types::SqlType::Varchar),
+            is_col("rolsuper",      types::SqlType::Boolean),
+            is_col("rolinherit",    types::SqlType::Boolean),
+            is_col("rolcreaterole", types::SqlType::Boolean),
+            is_col("rolcreatedb",   types::SqlType::Boolean),
+            is_col("rolcanlogin",   types::SqlType::Boolean),
+            is_col("rolconnlimit",  types::SqlType::Int),
+            is_col("rolpassword",   types::SqlType::Varchar),
+            is_col("rolvaliduntil", types::SqlType::Varchar),
+            is_col("rolbypassrls",  types::SqlType::Boolean),
+            is_col("rolreplication", types::SqlType::Boolean),
+        };
+        auto t = std::make_unique<storage::Table>(std::move(def));
+        t->insert({
+            types::Value::make_int(10),
+            types::Value::make_string(session_ ? session_->user : "root"),
+            types::Value::make_bool(true),   // rolsuper
+            types::Value::make_bool(true), types::Value::make_bool(true),
+            types::Value::make_bool(true), types::Value::make_bool(true),
+            types::Value::make_int(-1),
+            types::Value::make_null(), types::Value::make_null(),
+            types::Value::make_bool(true), types::Value::make_bool(true),
+        });
+        return t;
     }
     return nullptr;
 }

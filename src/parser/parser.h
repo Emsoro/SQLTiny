@@ -94,6 +94,7 @@ private:
     ast::ExprPtr parse_additive();
     ast::ExprPtr parse_multiplicative();
     ast::ExprPtr parse_unary();
+    ast::ExprPtr parse_postfix();     // expr::type (PostgreSQL 风格类型转换)
     ast::ExprPtr parse_primary();
 
     ast::ExprPtr parse_function_call(std::string name, int line, int col);
